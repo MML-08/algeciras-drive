@@ -6,6 +6,7 @@ with sync_playwright() as pw:
     browser = pw.chromium.launch(channel="chrome")
     page = browser.new_page(viewport={"width":1280,"height":720})
     errors = []
+    page.on("console", lambda m: errors.append(m.text) if m.type=="error" else None)
     page.on("pageerror", lambda e: errors.append(str(e)))
     page.goto(Path("index.html").resolve().as_uri())
     page.wait_for_function("typeof renderer !== 'undefined' && renderer.info.render.frame > 0")
@@ -33,11 +34,50 @@ with sync_playwright() as pw:
     page.keyboard.up("s")
     page.keyboard.press("r")
     assert page.evaluate("speed===0 && near.dist < .01")
-    for i in range(8):
+    for i in range(page.locator("#places button").count()):
         page.keyboard.press("m")
         page.locator("#places button").nth(i).click()
         page.wait_for_function("!mode && lastChunk===key(x,z) && !queue.length")
         assert page.evaluate("near.dist<2.1 && renderer.info.render.triangles>1000")
+    # Click into open terrain, zoom around the cursor, drive without any
+    # nearby road and use the recovery control.
+    page.keyboard.press("m")
+    bounds=page.locator("#big").bounding_box()
+    X=bounds["x"]+bounds["width"]*(.5+(-6000+3800)*.058/900)
+    Z=bounds["y"]+bounds["height"]*(.5+(1000-1800)*.058/900)
+    page.mouse.move(X,Z)
+    page.mouse.wheel(0,-120)
+    page.wait_for_function("atlasView.scale > .058")
+    page.mouse.click(X,Z)
+    page.wait_for_function("!mode && lastChunk===key(x,z)")
+    assert page.evaluate("!near && insideTown(x,z) && elevation(x,z)>200")
+    assert page.evaluate("""() => {
+        const X=x,Z=z;
+        angle=Math.PI/2;keys.w=true;
+        for(let i=0;i<270;i++)drive(1/90);
+        keys.w=false;
+        return hypot(x-X,z-Z)>12 && insideTown(x,z)
+    }""")
+    page.keyboard.press("r")
+    assert page.evaluate("near.dist<1 && speed===0")
+    checks=page.evaluate("""() => {
+      const results=[];
+      for(const [X,Z,a] of [[-300,3720,1.56],[-803,-510,2.7],[-645,-145,0],[-485,-280,1.57]]){
+        let start=freeSpot(X,Z,a);
+        if(!start)return false;
+        x=start.x;z=start.z;angle=a;speed=0;keys.w=true;
+        for(let i=0;i<110;i++)drive(1/90);
+        keys.w=false;
+        results.push(hypot(x-start.x,z-start.z)>2 && insideTown(x,z))
+      }
+      // A street can be exited, but the fountain, bay and municipal edge are solid.
+      spawn(-508,-288,Math.PI/2);keys.w=true;
+      for(let i=0;i<175;i++)drive(1/90);
+      keys.w=false;
+      return results.every(Boolean) && x>-500 && !freeSpot(3000,0,0) &&
+        !resolveMove(-654,-129,0,true) && !resolveMove(-500,-1200,0,true)
+    }""")
+    assert checks
     # Confirm that the mesh, car and longitudinal acceleration share the DEM.
     result = page.evaluate("""() => {
         const [name,X,Z,a]=places[2];

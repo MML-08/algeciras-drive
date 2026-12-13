@@ -107,10 +107,9 @@ for start in range(0,len(nodes),30000):
  h[zz,xx]+=(target-h[zz,xx])*np.clip((2.65-d[:,0])/1.35,0,1)
 h=np.maximum(h,.45)
 h[wet&(dist>10)]=-1
-# Keep full resolution around roads. Coarser samples are sufficient for distant hills.
+# Free driving needs the same precision off road and on road.
 h=np.round(h*20).astype('<i2')
-far=(dist>480)&(~wet)
-h[far]=(h[far]//40)*40
+
 import zlib
 delta=np.diff(h,axis=1,prepend=np.zeros((len(zs),1),dtype='<i2'))
 packed=base64.b64encode(zlib.compress(delta.tobytes(),9)).decode()

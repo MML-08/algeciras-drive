@@ -112,7 +112,9 @@ let x, z, angle, camAngle, speed, steer, near, mode = '',
   sound = false,
   audio, osc, gain;
 
-function spawn(X = -660, Z = -1050, a) {
+let overview = null;
+
+function spawn(X = -660, Z = -1050, a, look) {
   near = nearest(X, Z, true);
   x = near.x;
   z = near.z;
@@ -121,11 +123,23 @@ function spawn(X = -660, Z = -1050, a) {
   speed = steer = 0;
   if (X === -660) x += 1.95;
   if (X === -660 && cos(angle) < 0) angle = camAngle = angle + PI;
+  let clear = freeSpot(x, z, angle);
+  if (!clear) {
+    clear = freeSpot(near.x, near.z, angle)
+  }
+  if (clear) {
+    x = clear.x;
+    z = clear.z;
+    near = nearest(x, z)
+  }
   lastChunk = null;
+  overview = look ?? null;
+  if (overview !== null) camAngle = overview;
   closeMenu()
 }
 
 function reset() {
+  near = nearest(x, z, true);
   let s = near.s,
     a = atan2(s.X - s.x, s.z - s.Z);
   spawn(near.x, near.z, a + (cos(angle - a) < 0 ? PI : 0))
@@ -164,27 +178,25 @@ function drive(dt) {
   lights.visible = !!(hand || brake);
   angle += steer * Math.sign(speed) * min(abs(speed) * .245, 2.1 / (1 + abs(speed) * .035)) * (hand ? 1.5 :
     1) * dt;
-  let X = x + sin(angle) * speed * dt,
-    Z = z - cos(angle) * speed * dt,
-    hit = nearest(X, Z);
-  if (hit) {
-    let lim = hit.s.w * .5 - .53;
-    if (hit.dist > lim) {
-      let u = (X - hit.x) / hit.dist,
-        v = (Z - hit.z) / hit.dist;
-      X = hit.x + u * lim;
-      Z = hit.z + v * lim;
-      let side = sin(angle) * u - cos(angle) * v;
-      if (side * speed > 0) {
-        speed *= Math.exp(-dt * (1.7 + side * side * 9));
-        angle -= dt * side * (cos(angle) * u + sin(angle) * v) * 3
+  if (speed !== 0) {
+    const advance = speed * dt / Math.sqrt(1 + grade * grade);
+    const X = x + sin(angle) * advance,
+      Z = z - cos(angle) * advance;
+    const result = resolveMove(X, Z, angle);
+    if (!result) speed = 0;
+    else {
+      if (result.contact) {
+        const progress = ((result.x - x) * sin(angle) - (result.z - z) * cos(angle)) / advance;
+        speed *= max(0, min(.99, progress));
+        if (abs(speed) < .1) speed = 0
       }
+      x = result.x;
+      z = result.z;
+      near = nearest(x, z)
     }
-    x = X;
-    z = Z;
-    near = hit
-  } else speed = 0;
-  let target = angle + orbit + ((keys.e ? 1 : 0) - (keys.q ? 1 : 0)) * 1.28;
+  }
+  if (gas || brake || input || keys.q || keys.e || drag !== null) overview = null;
+  let target = overview ?? (angle + orbit + ((keys.e ? 1 : 0) - (keys.q ? 1 : 0)) * 1.28);
   camAngle += atan2(sin(target - camAngle), cos(target - camAngle)) * min(1, dt * 8);
   moved += abs(speed) * dt;
   if (moved > 12) $('keys').style.opacity = 0
@@ -224,7 +236,7 @@ function resize() {
 window.onresize = resize;
 resize();
 const mapCanvas = document.createElement('canvas');
-mapCanvas.width = 3000;
+mapCanvas.width = 3600;
 mapCanvas.height = 4000;
 const mapCtx = mapCanvas.getContext('2d');
 
@@ -236,14 +248,38 @@ function path(p) {
 
 function drawMap() {
   let c = mapCtx;
-  c.setTransform(.25, 0, 0, .25, 2100, 1800);
+  c.setTransform(.25, 0, 0, .25, 2700, 1650);
   c.fillStyle = '#203447';
-  c.fillRect(-8400, -7200, 12000, 16000);
+  c.fillRect(-10800, -6600, 14400, 16000);
   for (let [k, p] of areas) {
     path(p);
     c.fillStyle = k === 'beach' ? '#9b916c' : '#2c5a51';
     c.fill()
   }
+  // Shaded contours also give the minimap context away from roads.
+  const relief = document.createElement('canvas');
+  relief.width = 1090;
+  relief.height = 1260;
+  const ctx = relief.getContext('2d'),
+    image = ctx.createImageData(1090, 1260);
+  for (let j = 1; j < 1259; j++)
+    for (let i = 1; i < 1089; i++) {
+      const idx = 2 * (j * gridWidth + i),
+        h = elevations[idx] * .05;
+      if (h < 22) continue;
+      const light = min(40, max(-22, (elevations[idx + 2] - elevations[idx - 2]) * .13));
+      const k = 4 * (j * 1090 + i);
+      image.data[k] = 45 + light;
+      image.data[k + 1] = 85 + light;
+      image.data[k + 2] = 72 + light;
+      image.data[k + 3] = min(230, h * 1.35) + (h % 25 < 2 ? 32 : 0)
+    }
+  ctx.putImageData(image, 0, 0);
+  c.save();
+  path(perimeter);
+  c.clip();
+  c.drawImage(relief, -10560, -5640, 13080, 15120);
+  c.restore();
   path(sea);
   c.fillStyle = '#126581';
   c.fill();
@@ -262,10 +298,20 @@ function drawMap() {
 }
 drawMap();
 
+const mapHome = {
+  scale: .058,
+  x: -3800,
+  z: 1800
+};
+let atlasView = {
+    ...mapHome
+  },
+  pins = [];
+
 function gps(big = false) {
   let c = $(big ? 'big' : 'mini').getContext('2d'),
     size = big ? 900 : 420,
-    scale = big ? .059 : 1.04;
+    scale = big ? atlasView.scale : 1.04;
   c.setTransform(1, 0, 0, 1, 0, 0);
   c.fillStyle = '#203447';
   c.fillRect(0, 0, size, size);
@@ -273,16 +319,24 @@ function gps(big = false) {
   c.save();
   if (!big) c.rotate(-angle);
   c.scale(scale, scale);
-  c.translate(big ? 2200 : -x, big ? -900 : -z);
-  c.drawImage(mapCanvas, -8400, -7200, 12000, 16000);
+  c.translate(big ? -atlasView.x : -x, big ? -atlasView.z : -z);
+  c.drawImage(mapCanvas, -10800, -6600, 14400, 16000);
   if (big) {
     c.fillStyle = '#126581';
-    c.fillRect(3600, -7200, 4200, 16000);
+    c.fillRect(3600, -6600, 1100, 16000);
+    c.beginPath();
+    for (let i = 0; i < perimeter.length; i += 2) c.lineTo(perimeter[i], perimeter[i + 1]);
+    c.closePath();
+    c.fillStyle = '#38656275';
+    c.fill();
+    c.strokeStyle = '#59edce';
+    c.lineWidth = 1.5 / scale;
+    c.stroke();
     c.lineCap = 'round';
     for (let [name, w, p] of roads) {
       if (w < 6) continue;
       c.strokeStyle = w >= 9 ? '#dce4e5' : '#8294a4';
-      c.lineWidth = w >= 9 ? 23 : 10;
+      c.lineWidth = max(w, (w >= 9 ? 1.33 : .65) / scale);
       c.beginPath();
       c.moveTo(p[0], p[1]);
       for (let i = 2; i < p.length; i += 2) c.lineTo(p[i], p[i + 1]);
@@ -290,15 +344,39 @@ function gps(big = false) {
     }
   }
   if (big) {
-    c.font = 'bold 310px Arial';
+    pins = [];
+    const ratio = .058 / scale;
+    c.font = 'bold ' + 310 * ratio + 'px Arial';
     c.textAlign = 'center';
     places.forEach(([n, X, Z], i) => {
+      // Spread the labels at the tightly clustered city-centre stops.
+      const offsets = {
+        3: [450, -400],
+        4: [-260, -140],
+        5: [-680, 140],
+        8: [-460, 490],
+        9: [410, 120],
+        10: [-70, 680],
+        11: [-800, -400],
+        12: [-870, 420]
+      };
+      if (offsets[i] && ratio > .44) {
+        c.strokeStyle = '#f9c14c';
+        c.lineWidth = 16;
+        c.beginPath();
+        c.moveTo(X, Z);
+        X += offsets[i][0] * ratio;
+        Z += offsets[i][1] * ratio;
+        c.lineTo(X, Z);
+        c.stroke()
+      }
       c.fillStyle = '#f9c14c';
       c.beginPath();
-      c.arc(X, Z, 240, 0, 7);
+      pins.push([X, Z, i]);
+      c.arc(X, Z, 240 * ratio, 0, 7);
       c.fill();
       c.fillStyle = '#142634';
-      c.fillText(i + 1, X, Z + 100)
+      c.fillText(i + 1, X, Z + 100 * ratio)
     })
   }
   c.restore();
@@ -315,7 +393,7 @@ function gps(big = false) {
     c.fillText('N', 0, 9);
     c.restore()
   } else {
-    c.translate((x + 2200) * scale, (z - 900) * scale);
+    c.translate((x - atlasView.x) * scale, (z - atlasView.z) * scale);
     c.rotate(angle);
     c.scale(.7, .7)
   }
@@ -340,8 +418,10 @@ function hud() {
     '%';
   $('speed').textContent = km;
   $('gear').textContent = km ? (speed < 0 ? 'R' : 'D') : 'N';
-  $('street').textContent = near.s.name || places.find(([, X, Z]) => hypot(X - x, Z - z) < 230)?.[0] ||
-    'Algeciras';
+  const roadName = near && near.dist < near.s.w / 2 + 1.5 ? near.s.name : '';
+  const landmark = places.find(([, X, Z]) => hypot(X - x, Z - z) < 90);
+  $('street').textContent = roadName || landmark?.[0] || (near && near.dist < 6 ? 'Algeciras' :
+    'Campo a través');
   let g = $('gauge').getContext('2d');
   g.clearRect(0, 0, 400, 400);
   for (let i = 0; i < 53; i++) {
@@ -374,7 +454,13 @@ function menu(m) {
   $('overlay').hidden = false;
   $('menu').hidden = m !== 'pause';
   $('atlas').hidden = m !== 'map';
-  if (m === 'map') gps(true)
+  $('mapHint').textContent = 'Click to drive anywhere inside the outline. Scroll to zoom.';
+  if (m === 'map') {
+    atlasView = {
+      ...mapHome
+    };
+    gps(true)
+  }
 }
 $('map').onclick = $('radar').onclick = () => menu('map');
 $('pause').onclick = () => menu('pause');
@@ -478,15 +564,74 @@ const places = [
   ['Las Palomas', -1827, -940, -.12],
   ['Paseo Juan Pérez Arriate', -660, -1050],
   ['Parque María Cristina', -738, -400, -.08],
-  ['Plaza Alta', -628, -159, 2.85],
+  ['Plaza Alta', -626, -151, 2.85, 4.2],
   ['Playa de Getares', -440, 3635, 1.33],
-  ['Punta Carnero', 1170, 5710, 2.84]
+  ['Punta Carnero', 1170, 5710, 2.84],
+  ['Mercado Torroja', -474, 80, 2.65, 3.82],
+  ['Estación Marítima', -94, 37, 4.1, 1.08],
+  ['Kursaal', -353, 377, -1.49, -1.71],
+  ['Bahía de Algeciras', -662, -1032, .06, -1.95],
+  ['Teatro Florida', -785, 287, 4.8, 3.98]
 ];
-places.forEach(([n, X, Z, a], i) => {
+places.forEach(([n, X, Z, a, look], i) => {
   let b = document.createElement('button');
   b.textContent = (i + 1) + ' · ' + n;
-  b.onclick = () => spawn(X, Z, a);
+  b.onclick = () => spawn(X, Z, a, look);
   $('places').append(b)
 });
+
+function mapPosition(e) {
+  const b = $('big').getBoundingClientRect();
+  const dx = ((e.clientX - b.left) / b.width - .5) * 900;
+  const dz = ((e.clientY - b.top) / b.height - .5) * 900;
+  return {
+    X: atlasView.x + dx / atlasView.scale,
+    Z: atlasView.z + dz / atlasView.scale,
+    dx,
+    dz
+  }
+}
+$('big').onwheel = e => {
+  e.preventDefault();
+  const {
+    X,
+    Z,
+    dx,
+    dz
+  } = mapPosition(e);
+  const scale = max(mapHome.scale, min(2, atlasView.scale * (e.deltaY < 0 ? 1.45 : 1 / 1.45)));
+  atlasView = scale === mapHome.scale ? {
+    ...mapHome
+  } : {
+    scale,
+    x: X - dx / scale,
+    z: Z - dz / scale
+  };
+  gps(true)
+};
+$('big').onclick = e => {
+  const {
+    X,
+    Z
+  } = mapPosition(e);
+  const pin = pins.find(([u, v]) => hypot(u - X, v - Z) * atlasView.scale < 14);
+  if (pin) {
+    $('places').children[pin[2]].click();
+    return
+  }
+  const spot = freeSpot(X, Z, angle);
+  if (!spot) {
+    $('mapHint').textContent = 'Choose open land inside Algeciras.';
+    return
+  }
+  x = spot.x;
+  z = spot.z;
+  near = nearest(x, z);
+  camAngle = angle;
+  speed = steer = 0;
+  overview = null;
+  lastChunk = null;
+  closeMenu()
+};
 spawn();
 requestAnimationFrame(frame);

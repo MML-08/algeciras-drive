@@ -7,10 +7,18 @@ Open **index.html** in a desktop browser with WebGL enabled. The game requires a
 - W/S or ↑/↓ to accelerate, brake and reverse. A/D or ←/→ to steer.
 - Space for the handbrake. R centers the car on the nearest street.
 - Q/E or drag to look around. C cycles through three camera positions.
-- M opens the city map with eight fast-travel stops. V toggles sound.
+- M opens the city map with 13 fast-travel stops. Scroll over the map to zoom and click inside the outline for free placement. V toggles sound.
 - Esc pauses and lets you cycle between Auto, Low and High graphics. Low caps the rendering width at 960 pixels and reduces the scenery radius.
 
+You can leave the streets and drive over beaches, squares, parks and hillsides. The map selects the nearest clear patch when a click falls inside a building. The coastline, municipal boundary, buildings and parked vehicles have collision geometry. Small decorative features such as plants and street furniture are passable.
+
 This is a stylized arcade free drive. Streets are widened, and nearby roads can connect where real roads pass over each other. Driving is allowed in both directions. Building heights, unmapped frontages, monuments and the distant skyline are artistic approximations. The playable road network is clipped to the Algeciras municipal boundary. There is no live traffic or navigation service.
+
+## Buildings
+
+The author and owner of the source building information is the Dirección General del Catastro (Ministerio de Hacienda), [INSPIRE Buildings, municipality 11004](https://www.catastro.hacienda.gob.es/webinspire/). The [Cádiz feed](https://www.catastro.hacienda.gob.es/INSPIRE/buildings/11/ES.SDGC.bu.atom_11.xml) lists the Algeciras archive. The included adaptation uses 23,743 simplified volumes from building parts. Heights are estimated from above-ground storeys. Small parts are merged and footprints are trimmed around roads. The procedural windows, businesses and balconies are illustrative. No source owner or resident details are used.
+
+Custom models draw on [the municipal description of Mercado Ingeniero Torroja](https://www.algeciras.es/es/detalle-de-noticia/Correos-ha-presentado-en-el-Ayuntamiento-el-sello-dedicado-al-Mercado-Ingeniero-Torroja-de-Algeciras/), [the Andalusian heritage description of La Palma](https://www.juntadeandalucia.es/boja/2018/150/48), [the Europa chapel](https://guiadecadiz.com/sites/default/files/cultura/Campo_de_Gibraltar/Algeciras/CAPILLA_SANTUARIO_NUESTRA_SEORA_DE_EUROPA/santuario-europa.jpg) and [the Teatro Florida facade](https://www.algeciras.es/export/sites/algeciras/.galleries/noticias/teatro-florida.jpg-1.jpg). The building shapes, colours and details are stylized.
 
 ## Geography and credits
 
@@ -22,7 +30,7 @@ Three.js r160 is distributed under the MIT license in THREE-LICENSE.txt. Barlow 
 
 ## Terrain and visual references
 
-The offline height field is derived from the [Instituto Geográfico Nacional digital terrain service](https://www.ign.es/web/ign/portal/ide-area-nodo-ide-ign) (MDT © IGN, Spain, [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/)), combined with the OSM road and coast data credited above. The combined database is distributed under ODbL. The source tiles are decoded as Terrain-RGB, resampled to a local 6 m grid and smoothed along the road network. The nearest terrain tiles use the same height triangles for rendering and driving. Distant hills have lower resolution. The horizon beyond the local terrain is illustrative.
+The offline height field is derived from the [Instituto Geográfico Nacional digital terrain service](https://www.ign.es/web/ign/portal/ide-area-nodo-ide-ign) (MDT © IGN, Spain, [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/)), combined with the OSM road and coast data credited above. The combined database is distributed under ODbL. The source tiles are decoded as Terrain-RGB, resampled to a local 6 m grid and smoothed along the road network. The nearby terrain tiles use the same height triangles for rendering and driving. Distant hills have lower resolution. The horizon beyond the local terrain is illustrative.
 
 The street display shows metres above sea level and an approximate longitudinal grade over 14 m. A positive percentage means uphill in the direction the car faces. Elevation affects acceleration, body attitude and the chase camera. The model uses a single surface for bridges, underpasses and junctions. Exact road engineering profiles, cliff edges and elevations under buildings may differ from reality.
 
@@ -30,7 +38,7 @@ Palette and avenue references include [a Street View capture published by 20minu
 
 ## Development
 
-There is no build step to play. To regenerate city.js on Windows, install Python packages osmium and shapely, download the Andalucía PBF from Geofabrik as %TEMP%\andalucia.osm.pbf, then run python extract.py followed by python build.py from the project root. Different OSM snapshots may change road geometry or require adjusting handcrafted scenery.
+There is no build step to play. To regenerate city.js on Windows, install Python packages osmium, shapely, requests and pyproj, download the Andalucía PBF from Geofabrik as %TEMP%\andalucia.osm.pbf, then run python extract.py followed by python build.py from the project root. The build runs cadastre.py and boundary.py automatically. To refresh building data alone run python cadastre.py after clearing the cached algeciras-bu.zip in the temporary directory. The perimeter is [OSM relation 342446](https://www.openstreetmap.org/relation/342446). Different OSM snapshots may change road geometry or require adjusting handcrafted scenery.
 
 To regenerate heights.js from city.js, install numpy, Pillow, requests and scipy and run python terrain.py. This downloads 63 IGN elevation tiles once and caches them under the system temporary directory. The compressed grid is bundled with the game.
 

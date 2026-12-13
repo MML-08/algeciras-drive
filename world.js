@@ -168,10 +168,12 @@ function add(x, z, fn) {
   let k = key(x, z);
   if (!cells.has(k)) cells.set(k, []);
   cells.get(k).push(detail => {
-    const start = pos.length;
+    const start = pos.length,
+      facadeStart = fronts.length;
     fn(detail);
     // Keep architecture upright, extend foundations to meet uneven ground.
     const level = elevation(x, z);
+    for (let i = facadeStart + 1; i < fronts.length; i += 3) fronts[i] += level;
     for (let i = start; i < pos.length; i += 3) {
       const base = pos[i + 1];
       if (base === 0) pos[i + 1] = min(level, elevation(pos[i], pos[i + 2])) - .6;
@@ -281,66 +283,9 @@ function nearest(x, z, all = false) {
   }
   return hit
 }
-const paints = [0xeee6d8, 0xe6d7c6, 0xe2c399, 0xc48167, 0xf4f0e9, 0xd7b493, 0xe2b79f, 0xe3e4de, 0xf0e6cd,
-  0xdba48a
-];
-
-function building(h, p, detail) {
-  const avenue = p[0] > -620 && p[0] < -430 && p[1] > -510 && p[1] < 180;
-  if (avenue) h = max(h, 18 + floor(rand() * 5) * 3);
-  let c = pick(paints),
-    roof = pick([0xd69169, 0xb9694a, 0xe3d5c6, 0xd7bda0]);
-  polygon(p, h, roof);
-  let sign = 0;
-  for (let i = 0; i < p.length; i += 2) {
-    let j = (i + 2) % p.length;
-    sign += p[i] * p[j + 1] - p[j] * p[i + 1]
-  }
-  for (let i = 0; i < p.length; i += 2) {
-    let j = (i + 2) % p.length,
-      x = p[i],
-      z = p[i + 1],
-      X = p[j],
-      Z = p[j + 1],
-      d = hypot(X - x, Z - z);
-    if (!d) continue;
-    let u = (X - x) / d,
-      v = (Z - z) / d,
-      n = Math.sign(sign),
-      light = .76 + .23 * (v - u * .45) * n;
-
-    function wall(t, w, y, H, k, r = 0, f = 1) {
-      let a = x + t * u + v * n * r,
-        b = z + t * v - u * n * r;
-      quad([a, y, b], [a + w * u, y, b + w * v], [a + w * u, y + H, b + w * v], [a, y + H, b], k, light * f)
-    }
-    wall(0, d, 0, h, c);
-    wall(0, d, h - .35, .4, 0xfff8ea, .035);
-    if (!detail || d < 2.6) continue;
-    let cols = min(13, floor(d / 2.95)),
-      step = d / cols;
-    let shade = pick([0x334f62, 0x435664, 0x446475, 0x456470]);
-    wall(0, d, 0, .7, 0xa99a8f, .04);
-    for (let y = 1; y < h - 1.6; y += 3.14)
-      for (let k = 0; k < cols; k++) {
-        let t = step * (k + .5),
-          w = min(step * .58, 1.7);
-        wall(t - w / 2 - .1, w + .2, y - .12, 1.74, 0xfffbdf, .06);
-        wall(t - w / 2, w, y, 1.5, shade, .09);
-        wall(t - w / 2, w, y + 1.23, .27, 0x233d4b, .1);
-        if (y > 3 && (avenue || k % 2 === 0)) {
-          wall(t - w * .76, w * 1.52, y - .24, .22, 0xfff6df, .38);
-          wall(t - w * .76, w * 1.52, y + .42, .09, 0x415162, .38)
-        }
-        if (y === 1 && k % 3 === 0) {
-          wall(t - w * .76, w * 1.52, 2.4, .48, pick([0x16877c, 0xcf5038, 0xffb345]), .35)
-        }
-      }
-  }
-}
 const walls = new Map();
-for (let [h, p] of buildings) {
-  add(p[0], p[1], detail => building(h, p, detail));
+for (let [h, p, style] of buildings) {
+  add(p[0], p[1], detail => building(h, p, detail, style));
   for (let i = 0; i < p.length; i += 2) {
     let j = (i + 2) % p.length,
       X = p[i],
@@ -395,6 +340,7 @@ function cover(x, z, X, Z, type, item) {
       if (!pavement.has(id)) pavement.set(id, {
         streets: [],
         zones: [],
+        shadows: [],
         junctions: []
       });
       pavement.get(id)[type].push(item)
@@ -425,6 +371,67 @@ for (const [k, p] of areas) {
   })
 }
 
+// Bake afternoon shadows into the ground texture, once per loaded cell.
+for (const [h, p] of buildings) {
+  let x = Infinity,
+    z = Infinity,
+    X = -Infinity,
+    Z = -Infinity;
+  for (let i = 0; i < p.length; i += 2) {
+    x = min(x, p[i]);
+    X = max(X, p[i]);
+    z = min(z, p[i + 1]);
+    Z = max(Z, p[i + 1])
+  }
+  cover(x, z - h * .28, X + h * .58, Z, 'shadows', [h, p])
+}
+
+function paintShadows(c, tile, detail) {
+  c.fillStyle = '#19273c50';
+  c.beginPath();
+  for (let [h, p] of tile.shadows) {
+    const u = h * .58,
+      v = -h * .28;
+    for (let i = 0; i < p.length; i += 2) {
+      let j = (i + 2) % p.length,
+        x = p[i],
+        z = p[i + 1],
+        X = p[j],
+        Z = p[j + 1];
+      if ((X - x) * v - (Z - z) * u < 0) continue;
+      c.moveTo(x, z);
+      c.lineTo(X, Z);
+      c.lineTo(X + u, Z + v);
+      c.lineTo(x + u, z + v);
+      c.closePath()
+    }
+  }
+  c.fill()
+}
+
+// Single small repeating grain texture shared by all road surfaces.
+const grainBytes = new Uint8Array(256 * 256);
+for (let i = 0; i < grainBytes.length; i++) grainBytes[i] = floor(rand() * 255);
+const grain = new T.DataTexture(grainBytes, 256, 256, T.RedFormat);
+grain.wrapS = grain.wrapT = T.RepeatWrapping;
+grain.magFilter = T.LinearFilter;
+grain.generateMipmaps = true;
+grain.minFilter = T.LinearMipmapLinearFilter;
+grain.needsUpdate = true;
+
+function roadShader(shader) {
+  shader.uniforms.grain = {
+    value: grain
+  };
+  shader.fragmentShader = 'uniform sampler2D grain;\n' + shader.fragmentShader.replace(
+    '#include <map_fragment>', `
+    #include <map_fragment>
+    float grit=texture2D(grain,vMapUv*10.).r-.5;
+    float fleck=texture2D(grain,vMapUv*43.).r-.5;
+    diffuseColor.rgb*=1.+.14*grit+.18*fleck;
+  `)
+}
+
 function surfaceTexture(x, z, detail) {
   let tile = pavement.get(key(x, z));
   const size = tile?.streets.length ? (detail ? (low ? 512 : 960) : 192) : 96;
@@ -446,6 +453,30 @@ function surfaceTexture(x, z, detail) {
       c.fillStyle = color;
       c.fill(path)
     }
+    if (x < -610 && x + 120 > -700 && z < -80 && z + 120 > -180) {
+      c.save();
+      c.translate(-654, -129);
+      c.rotate(-.30);
+      c.fillStyle = '#be9383';
+      c.fillRect(-31, -34, 62, 68);
+      c.strokeStyle = '#a68173';
+      c.lineWidth = .05;
+      c.beginPath();
+      for (let i = -30; i <= 30; i++) {
+        c.moveTo(i, -34);
+        c.lineTo(i, 34);
+        c.moveTo(-31, i);
+        c.lineTo(31, i)
+      }
+      c.stroke();
+      for (let i = 0; i < 4; i++) {
+        c.fillStyle = '#ecddc4';
+        c.fillRect(-30, -.45, 60, .9);
+        c.rotate(PI / 4)
+      }
+      c.restore()
+    }
+    groundDetails(c, x, z, detail);
     c.lineCap = 'round';
 
     function line(s, w, color, offset = 0) {
@@ -463,12 +494,12 @@ function surfaceTexture(x, z, detail) {
         [.46, '#e1d7c5'],
         [0, '#737373']
       ]) {
-      for (let s of tile.streets) line(s, s.w + extra, color)
+      for (let s of tile.streets) line(s, (s.w === 10 ? 7.5 : s.w) + extra, color)
     }
     c.lineCap = 'butt';
     for (let s of tile.streets)
       if (s.w >= 9) {
-        for (let side of [-1, 1]) line(s, .18, '#efe9d9', side * (s.w / 2 - .35));
+        for (let side of [-1, 1]) line(s, .18, '#efe9d9', side * ((s.w === 10 ? 7.5 : s.w) / 2 - .35));
         c.setLineDash([3.25, 4]);
         line(s, .21, '#f8f2e5');
         c.setLineDash([])
@@ -484,6 +515,7 @@ function surfaceTexture(x, z, detail) {
       c.arc(a, b, width * .49, 0, 2 * PI);
       c.fill()
     }
+    paintShadows(c, tile, detail)
   }
   const tex = new T.CanvasTexture(canvas);
   tex.colorSpace = T.SRGBColorSpace;
@@ -517,12 +549,32 @@ function ground(x, z, detail) {
     map: surfaceTexture(x, z, detail),
     vertexColors: true
   });
+  if (detail && !low) m.onBeforeCompile = roadShader;
   return new T.Mesh(g, m)
 }
 
 // Open water remains at sea level rather than rising with the street.
-const ocean = new T.Mesh(new T.PlaneGeometry(34000, 34000), new T.MeshBasicMaterial({
-  color: 0x397f9a
+const ocean = new T.Mesh(new T.PlaneGeometry(34000, 34000), new T.ShaderMaterial({
+  uniforms: {
+    grain: {
+      value: grain
+    }
+  },
+  vertexShader: `
+    varying vec3 w;
+    void main(){w=(modelMatrix*vec4(position,1.)).xyz;gl_Position=projectionMatrix*viewMatrix*vec4(w,1.);}`,
+  fragmentShader: `
+    varying vec3 w;
+    uniform sampler2D grain;
+    void main(){
+      vec3 ray=w-cameraPosition;
+      float dist=length(ray);
+      vec2 uv=w.xz*vec2(.004,.033);
+      float ripple=texture2D(grain,uv).r*.62+texture2D(grain,uv*2.6).r*.38;
+      vec3 blue=mix(vec3(.10,.38,.48),vec3(.36,.59,.70),pow(1.-abs(ray.y/dist),6.));
+      blue+=(ripple-.5)*vec3(.19,.21,.23)+smoothstep(.76,.92,ripple)*.24;
+      gl_FragColor=vec4(mix(blue,vec3(.76,.86,.90),smoothstep(100.,1150.,dist)),1.);
+    }`
 }));
 ocean.rotation.x = -PI / 2;
 scene.add(ocean);
@@ -643,8 +695,10 @@ function refresh(x, z) {
       seed = id * 179 + i * 2171;
       fn(detail)
     }
+    countryside(gx, gz, detail);
     let m = mesh();
     m.add(ground(gx, gz, detail));
+    flushFronts(m);
     chunks.set(cacheKey, m);
     scene.add(m);
     if (!instant && performance.now() > deadline) break
@@ -658,6 +712,7 @@ function refresh(x, z) {
         patch.geometry.dispose();
         patch.material.map.dispose();
         patch.material.dispose();
+        m.children[1]?.geometry.dispose();
         chunks.delete(id)
       }
 }
@@ -666,16 +721,29 @@ const sky = new T.Mesh(new T.SphereGeometry(2900, 36, 22), new T.ShaderMaterial(
   side: T.BackSide,
   depthWrite: false,
   vertexShader: 'varying vec3 v;void main(){v=position;gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.);}',
-  fragmentShader: 'varying vec3 v;void main(){float t=normalize(v).y;gl_FragColor=vec4(mix(vec3(.86,.95,.99),vec3(.17,.61,.94),pow(clamp(t*1.6,0.,1.),.58)),1.);}'
+  uniforms: {
+    grain: {
+      value: grain
+    }
+  },
+  fragmentShader: `
+    varying vec3 v;
+    uniform sampler2D grain;
+    float noise(vec2 p){return texture2D(grain,p/256.).r;}
+    void main(){
+      vec3 ray=normalize(v);
+      float y=max(.001,ray.y);
+      vec3 sky=mix(vec3(.86,.92,.95),vec3(.23,.59,.86),pow(clamp(y*1.45,0.,1.),.61));
+      vec2 p=ray.xz/(y+.04)*1.62;
+      float cloud=.54*noise(p)+.25*noise(p*2.35)+.14*noise(p*5.7)+.07*noise(p*12.);
+      float mask=smoothstep(.57,.76,cloud)*smoothstep(.06,.27,y);
+      sky=mix(sky,vec3(.99,.99,.97),mask*.87);
+      float sun=max(0.,dot(ray,normalize(vec3(-.75,.64,.31))));
+      gl_FragColor=vec4(sky+vec3(1.,.87,.69)*pow(sun,12.)*.25,1.);
+    }`
 }));
 sky.renderOrder = -5;
 scene.add(sky);
-for (let i = 0; i < 23; i++) {
-  let a = rand() * 6.28,
-    y = 140 + rand() * 420;
-  for (let j = 0; j < 6; j++) blob(1200 * sin(a) + j * 48, y + rand() * 30, 1200 * cos(a), 65 + rand() * 45,
-    12 + rand() * 35, 70, 0xffffff, 8)
-}
 for (let j = 0; j < 2; j++) {
   let prev;
   for (let i = 0; i <= 200; i++) {
@@ -725,14 +793,14 @@ function drape() {
 for (let z = -1370; z < -915; z += 19) {
   let hit = nearest(-645, z);
   if (!hit) continue;
-  if (z === -1085 || z === -1066) continue;
+  if (z === -1085 || z === -1066 || z === -1047) continue;
   let x = hit.x;
   palm(x + 6.45, z, 7 + rand() * 3);
   let a = x + 6.45,
     b = z;
-  strip(a, b, a - 5, b + 2, .28, .165, 0x414955);
+  strip(a, b, a - 5, b + 2, .28, .075, 0x504f4d);
   for (let i = 0; i < 10; i++) strip(a - 5, b + 2, a - 5 + 2 * cos(i * 2.4), b + 2 + sin(i * 2.4), .42,
-    .165, 0x414955);
+    .075, 0x504f4d);
 
 }
 for (let z = -1310; z < -943; z += 15) {
@@ -742,7 +810,7 @@ for (let z = -1310; z < -943; z += 15) {
 }
 for (let z = -1290; z < -934; z += 36) lamp(nearest(-675, z).x - 6.5, z, 1)
 drape();
-for (let i = 0; i < 1100; i++) {
+for (let i = 0; i < 200; i++) {
   let x = -627 + rand() * 480,
     z = -1240 - rand() * 820;
   strip(x, z, x + rand() * 6, z, .14, .063, pick([0x699eab, 0x4c879e, 0x8db3bd]))
@@ -787,52 +855,23 @@ function cylinder(x, z, y, r, h, c, n = 24) {
   }
 }
 
-function grove(x, z) {
-  box(x, 0, z, .55, 4, .55, 0x765034);
-  blob(x, 5, z, 3.8, 3.7, 3.8, pick([0x4e913c, 0x338447, 0x72a342]));
-  disc(x, .05, z, .84, .84, 0x747c47)
+function grove(x, z, small = false) {
+  const scale = small ? .72 : 1;
+  box(x, 0, z, .29, 3.3 * scale, .28, 0x624a35);
+  for (let j = 0; j < 7; j++) {
+    const a = 2.4 * j,
+      r = (j ? 1.26 : 0) * scale;
+    const c = pick([0x586f36, 0x486736, 0x698345, 0x435f32, 0x5c773b]);
+    const X = x + r * cos(a),
+      Z = z + r * sin(a),
+      h = (j ? 3.9 + rand() * .63 : 5.12) * scale;
+    blob(X, h, Z, 1.56 * scale, 1.41 * scale, 1.55 * scale, c, 5);
+    if (small)
+      for (let i = 0; i < 3; i++) blob(X + cos(a + i * .48) * 1.03, h - .3 + rand() * .6, Z + sin(a + i *
+        .48) * 1.03, .076, .083, .076, 0xf49734, 4)
+  }
+  disc(x, .05, z, .69, .69, 0x747c47)
 }
-add(-651, -130, () => {
-  const x = -652,
-    z = -131;
-  disc(x, .057, z, 28, 28, 0xffe6b9, 48);
-  for (let i = 0; i < 32; i++) {
-    let a = i * PI / 16;
-    strip(x + 9 * cos(a), z + 9 * sin(a), x + 27 * cos(a), z + 27 * sin(a), .28, .071, 0x357ea1);
-    if (i % 4 === 0) palm(x + 24 * cos(a), z + 24 * sin(a), 10);
-    if (i % 4 !== 0) {
-      let X = x + 19 * cos(a),
-        Z = z + 19 * sin(a);
-      box(X, 0, Z, 1, 1.1, 3.6, 0xf6f1dc, a);
-      box(X, .5, Z, 1.06, .42, 3.62, 0x2257a0, a)
-    }
-  }
-  cylinder(x, z, 0, 8, 1, 0x2764ab);
-  cylinder(x, z, 1, 8.2, .26, 0xffe3af);
-  disc(x, 1.27, z, 7.6, 7.6, 0x2ecada, 32);
-  cylinder(x, z, 1, 1, 4, 0xf5c777);
-  cylinder(x, z, 3, 3, .4, 0xf9eac7);
-  cylinder(x, z, 5, 1.8, .4, 0xffe5ad);
-  for (let i = 0; i < 12; i++) {
-    let a = i * PI / 6;
-    strip(x, z, x + 5 * cos(a), z + 5 * sin(a), .12, 1.35, 0xfafafa);
-    for (let j = 0; j < 10; j++) blob(x + j * .57 * cos(a), 5.5 + .7 * j - .13 * j * j, z + j * .57 *
-      sin(a), .14, .36, .14, 0xb7edf6, 4)
-  }
-  // Nuestra Señora de la Palma
-  box(-697, 0, -94, 37, 15, 28, 0xffdfa0, .32);
-  for (let y of [0, 13, 22, 29]) {
-    box(-681, y, -111, 8, y === 0 ? 13 : 8, 8, 0xe4b37b);
-    box(-681, y, -111, 8.8, .75, 8.8, 0xfff3d9)
-  }
-  for (let y of [16, 24, 31]) {
-    box(-677, y, -111, .15, 4, 2.7, 0x554536);
-    box(-681, y, -115, 2.8, 4, .16, 0x554536)
-  }
-  blob(-681, 37, -111, 4.4, 5, 4.4, 0xc97948);
-  box(-681, 41, -111, .22, 3, .22, 0x493729);
-  box(-681, 43, -111, 2, .22, .22, 0x493729)
-});
 add(-1755, -1031, () => {
   cylinder(-1755, -1031, 0, 54, 12, 0xffedcd, 64);
   cylinder(-1755, -1031, 12, 55, .8, 0xad4a32, 64);
