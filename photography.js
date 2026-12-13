@@ -61,9 +61,14 @@ async function loadSurfaces() {
     return tex
   }));
   const masonry = await Promise.all(wallAssets.map(decodePhoto));
+  const plants = await Promise.all(plantAssets.map(decodePhoto));
+  const grass = new THREE.Texture(plants.pop());
+  grass.wrapS = grass.wrapT = THREE.RepeatWrapping;
+  grass.needsUpdate = true;
+  plantAssets.length = 0;
   wallAssets.length = photoAssets.length = 0;
   return {
-    masonry,
+    plants, grass, masonry,
     skyMap,
     asphalt,
     pavers

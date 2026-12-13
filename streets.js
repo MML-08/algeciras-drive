@@ -87,11 +87,9 @@ for (let z = -1280; z < -960; z += 5) {
     box(X, 0, z, .82, .22, 5.1, 0xd3b365, .071);
     if (z % 25 === 0) {
       box(X, .19, z, .67, .46, 1.65, 0xac8460, .071);
-      for (let j = 0; j < 13; j++) {
-        const a = j * 2.4;
-        tri([X - .13, .55, z], [X + .13, .55, z], [X + .62 * cos(a), 1.3 + rand() * .46, z + .83 * sin(
-          a)], pick([0x3e734d, 0x819351, 0x506333]))
-      }
+      shrub(X,.49,z,.64,.96,true);
+      tuft(X,.54,z-.49,.66);
+      tuft(X,.54,z+.49,.71)
     }
   })
 }
@@ -107,20 +105,16 @@ function countryside(gx, gz, detail) {
     const r = rand(),
       size = .6 + rand() * 1.25;
     if (r > .85 && h < 620) {
-      box(X, h - .84, Z, .47, 4.35, .49, 0x64513c);
-      blob(X, h + 3.68, Z, 2.95, 2.48, 2.86, 0x4a6537, 5);
-      blob(X + 1.4, h + 3.28, Z - .72, 2.3, 1.65, 2.06, 0x637b41, 5)
+      grove(X,Z,false,h,detail)
     } else {
-      blob(X, h - .12, Z, size * 1.35, size * .77, size, pick([0x657337, 0x808340, 0x6a793c, 0x84775f,
-        0x616d38
-      ]), 5)
+      shrub(X,h-.18,Z,size*1.35,size,detail)
     }
     if (detail) {
       for (let j = 0; j < 7; j++) {
         const a = X + rand() * 8 - 4,
           b = Z + rand() * 8 - 4,
           y = elevation(a, b);
-        tri([a - .17, y - .04, b], [a + .15, y - .06, b], [a + .09, y + rand() * .45, b + .11], 0xb8ac63)
+        tuft(a,y-.04,b,.26+rand()*.36)
       }
     }
   }

@@ -1,14 +1,24 @@
 """Run with Python, Playwright and an installed Chrome."""
 from pathlib import Path
+from tempfile import TemporaryDirectory
+import shutil
+import sys
 from playwright.sync_api import sync_playwright
 
-with sync_playwright() as pw:
+with TemporaryDirectory() as isolated, sync_playwright() as pw:
     browser = pw.chromium.launch(channel="chrome")
     page = browser.new_page(viewport={"width":1280,"height":720})
     errors = []
     page.on("console", lambda m: errors.append(m.text) if m.type=="error" else None)
     page.on("pageerror", lambda e: errors.append(str(e)))
-    page.goto(Path("index.html").resolve().as_uri())
+    target = Path("index.html").resolve()
+    if "--standalone" in sys.argv:
+        target = Path(isolated) / "Algeciras Drive.html"
+        shutil.copyfile("Algeciras Drive.html", target)
+        page.context.set_offline(True)
+        page.on("request", lambda r: errors.append(r.url[:100])
+                if r.url != target.as_uri() and not r.url.startswith(("data:", "blob:")) else None)
+    page.goto(target.as_uri())
     page.wait_for_function("typeof renderer !== 'undefined' && renderer.info.render.frame > 0")
     page.keyboard.press("Escape")
     page.click("#quality")

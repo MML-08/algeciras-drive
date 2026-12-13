@@ -119,30 +119,6 @@ function blob(x, y, z, w, h, d, c, n = 7) {
   }
 }
 
-function palm(x, z, h = 8) {
-  const q = h / 8;
-  cylinder(x, z, 0, .195, h, 0x886145, 8);
-  for (let j = 0; j < h; j += .55) cylinder(x, z, j, .213, .09, 0x624735, 8);
-  // Arched fronds with paired, tapered leaflets on a curved central rib.
-  for (let i = 0; i < 18; i++) {
-    const a = i * 2.4 + x, u = cos(a), v = sin(a);
-    const tier = i / 17, r = (2.43 + sin(PI * tier) - tier + .24 * sin(a * 7)) * q;
-    const c = pick([0x486136, 0x657934, 0x334f31, 0x79883f, 0x486731]);
-    const point = (t, side = 0, drop = 0) => [x + r*t*u - v*side,
-      h + q * (t * (2.6 + tier * 3.2) - 4.1*t*t - drop), z + r*t*v + u*side];
-    for (let j = 0; j < 8; j++) {
-      const t = j / 8, end = t + .125;
-      const width = (.13 + .43 * sin(PI*t)) * q;
-      for (let sign of [-1, 1]) {
-        const f = (.67 + .39*tier) * (sign > 0 ? 1 : .79);
-        const outer = point(t + .2, sign*width, width * (1.1 + .35*sin(j*9+a)));
-        tri(point(t), point(end+.025), outer, c, f);
-        tri(point(t), outer, point(t+.105,sign*width*.73,width*.84), c, f*.86)
-      }
-    }
-  }
-}
-
 function lamp(x, z, dir) {
   box(x, 0, z, .13, 8, .13, 0x435560);
   box(x, 7.92, z + 0.01, .14, .18, .16, 0x344653);
@@ -318,10 +294,7 @@ for (let [k, p] of areas) {
     for (let i = 0; i < p.length; i += 10) {
       let x = p[i],
         z = p[i + 1];
-      if ((nearest(x, z)?.dist ?? 30) > 7) add(x, z, () => {
-        box(x, 0, z, .4, 3, .4, 0x71503c);
-        blob(x, 4, z, 2.5, 2.8, 2.5, 0x629e48)
-      })
+      if ((nearest(x, z)?.dist ?? 30) > 7) add(x, z, detail => grove(x,z,false,0,detail))
     }
 }
 // Paint the street layers onto a shared surface. The markings follow precisely
@@ -377,9 +350,10 @@ grain.minFilter = T.LinearMipmapLinearFilter;
 grain.needsUpdate = true;
 
 function roadShader(shader) {
+  shader.uniforms.grassPhoto={value:surfaces.grass};
   shader.uniforms.roadPhoto={value:surfaces.asphalt};
   shader.uniforms.stonePhoto={value:surfaces.pavers};
-  shader.fragmentShader='uniform sampler2D roadPhoto,stonePhoto;\n'+shader.fragmentShader.replace(
+  shader.fragmentShader='uniform sampler2D roadPhoto,stonePhoto,grassPhoto;\n'+shader.fragmentShader.replace(
     '#include <map_fragment>', `
     #include <map_fragment>
     vec3 paint=diffuseColor.rgb;
@@ -392,6 +366,11 @@ function roadShader(shader) {
     float pavement=smoothstep(.22,.37,paint.r)*(1.-smoothstep(.60,.78,paint.r));
     vec3 stone=vec3(1.)+(tile-.50)*4.7;
     vec3 grain=mix(mix(road*.85,stone,pavement),road,asphalt);
+    if(paint.g>paint.b+.075 && paint.r<paint.g+.032){
+      float grass=texture2D(grassPhoto,uv*.27).g;
+      float patches=texture2D(grassPhoto,uv*.032).r;
+      grain=vec3(.88,.9,.72)*clamp(.85+(grass-.4)*2.3+(patches-.4)*1.5,.36,1.58);
+    }
     diffuseColor.rgb*=max(vec3(.24),grain);
   `)
 }
@@ -763,11 +742,11 @@ for (let z = -1370; z < -915; z += 19) {
   if (!hit) continue;
   if (z === -1085 || z === -1066 || z === -1047) continue;
   let x = hit.x;
-  palm(x + 6.45, z, 7 + rand() * 3);
+  add(x + 6.45, z, () => palm(x + 6.45, z, 7 + rand() * 3));
 }
 for (let z = -1310; z < -943; z += 15) {
   let x = nearest(-675, z).x - 7.5;
-  palm(x, z, 8 + rand() * 3);
+  add(x, z, () => palm(x, z, 8 + rand() * 3));
   disc(x, .16, z, 1.6, 1.4, 0x767f43);
 }
 for (let z = -1290; z < -934; z += 36) lamp(nearest(-675, z).x - 6.5, z, 1)
@@ -811,23 +790,6 @@ function cylinder(x, z, y, r, h, c, n = 24) {
   }
 }
 
-function grove(x, z, small = false) {
-  const scale = small ? .72 : 1;
-  box(x, 0, z, .29, 3.3 * scale, .28, 0x624a35);
-  for (let j = 0; j < 7; j++) {
-    const a = 2.4 * j,
-      r = (j ? 1.26 : 0) * scale;
-    const c = pick([0x586f36, 0x486736, 0x698345, 0x435f32, 0x5c773b]);
-    const X = x + r * cos(a),
-      Z = z + r * sin(a),
-      h = (j ? 3.9 + rand() * .63 : 5.12) * scale;
-    blob(X, h, Z, 1.56 * scale, 1.41 * scale, 1.55 * scale, c, 5);
-    if (small)
-      for (let i = 0; i < 3; i++) blob(X + cos(a + i * .48) * 1.03, h - .3 + rand() * .6, Z + sin(a + i *
-        .48) * 1.03, .076, .083, .076, 0xf49734, 4)
-  }
-  disc(x, .05, z, .69, .69, 0x747c47)
-}
 add(-1755, -1031, () => {
   cylinder(-1755, -1031, 0, 54, 12, 0xffedcd, 64);
   cylinder(-1755, -1031, 12, 55, .8, 0xad4a32, 64);
@@ -879,7 +841,8 @@ for (const s of segments) {
     if (hit.dist < 4.8) continue;
     add(X, Z, detail => {
       box(X, 0, Z, 1.15, .46, 5.9, 0xa46e54, atan2(-dx, dz));
-      box(X, .4, Z, 1.11, .36, 5.9, 0x647541, atan2(-dx, dz));
+      for (let t=-2.4; t<=2.4; t+=.8)
+        shrub(X+dx*t,.39,Z+dz*t,.67,.67,detail);
       if (detail && j % 18 === 7) palm(X, Z, 10)
     })
   }

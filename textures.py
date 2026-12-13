@@ -19,3 +19,4 @@ def pack(file, variable, sources):
 if __name__ == '__main__':
     pack('surfaces.js', 'photoAssets', names)
     pack('masonry.js', 'wallAssets', ['white_stucco', 'red_bricks_04'])
+    pack('flora.js', 'plantAssets', ['palm_tree_bark', 'bark_brown_02', 'grass_ground'])

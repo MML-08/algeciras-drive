@@ -1,6 +1,8 @@
 # Algeciras Drive
 
-Open **index.html** in a desktop browser with WebGL enabled. The game requires a current browser with DecompressionStream support and runs locally, including from a file URL. All runtime assets are included.
+Open **Algeciras Drive.html** in a desktop browser with WebGL enabled. This portable file includes all code, city data, terrain, textures, fonts and license notices. You can move it to another folder or computer and play offline. The attribution links are optional.
+
+For development, **index.html** runs the same game from the separate source files. The game requires a current browser with DecompressionStream support and runs locally, including from a file URL. All runtime assets are included.
 
 ## Driving
 
@@ -42,9 +44,13 @@ The offline pack uses [Asphalt 02](https://polyhaven.com/a/asphalt_02), [Rectang
 
 Facade materials include [White Stucco](https://polyhaven.com/a/white_stucco) and [Red Bricks 04](https://polyhaven.com/a/red_bricks_04) from Poly Haven under CC0. They are composited into a shared texture atlas at startup. The balcony depths, awnings and roller shutters draw on [Avenida Virgen del Carmen 75](https://www.idealista.com/maps/algeciras-cadiz/avenida-virgen-del-carmen/75/) and [street-level photography of the avenue](https://www.locales.es/algeciras/venta/local73031). These reference photos are not bundled. Shop names and interiors are fictional.
 
-Run `python textures.py` with requests installed to rebuild surfaces.js and masonry.js from the Poly Haven API. The game loads the bundled images locally and needs no API access.
+Vegetation uses [Palm Tree Bark](https://polyhaven.com/a/palm_tree_bark), [Bark Brown 02](https://polyhaven.com/a/bark_brown_02) and [Grass Ground](https://polyhaven.com/a/grass_ground) from Poly Haven under CC0. Branches, fronds, shrubs and grass tufts use seeded procedural geometry and cutout textures. Their placement and species are illustrative. Visual references include [Parque Maria Cristina](https://www.europasur.es/algeciras/Ayuntamiento-parque-Maria-Cristina-inundacion-borrasca-Nelson-video_0_1889811145.html).
+
+Run `python textures.py` with requests installed to rebuild surfaces.js, masonry.js and flora.js from the Poly Haven API. The game loads the bundled images locally and needs no API access.
 
 ## Development
+
+Run `python standalone.py` after source or asset changes to regenerate the portable HTML using only the Python standard library. Run `python smoke.py --standalone` to test a copy of that file in an empty temporary directory with Chrome offline. The test checks for external resource requests.
 
 There is no build step to play. To regenerate city.js on Windows, install Python packages osmium, shapely, requests and pyproj, download the Andalucía PBF from Geofabrik as %TEMP%\andalucia.osm.pbf, then run python extract.py followed by python build.py from the project root. The build runs cadastre.py and boundary.py automatically. To refresh building data alone run python cadastre.py after clearing the cached algeciras-bu.zip in the temporary directory. The perimeter is [OSM relation 342446](https://www.openstreetmap.org/relation/342446). Different OSM snapshots may change road geometry or require adjusting handcrafted scenery.
 

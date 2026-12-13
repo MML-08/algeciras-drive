@@ -10,7 +10,14 @@ depthOnly.colorWrite = false;
 // Skip the thin railing cutouts in the cached depth pass. Their spacing is
 // close to the texel size, which would otherwise cause flickering stripes.
 depthOnly.onBeforeCompile = shader => {
-  shader.vertexShader = shader.vertexShader.replace('#include <project_vertex>', `
+  shader.uniforms.leafMask = { value: foliage.map };
+  shader.fragmentShader = 'uniform sampler2D leafMask; varying vec2 maskUV;\n' + shader.fragmentShader.replace(
+    '#include <clipping_planes_fragment>', `
+    #include <clipping_planes_fragment>
+    if(maskUV.x<0. && texture2D(leafMask,vec2(-maskUV.x,maskUV.y)).a<.39) discard;
+  `);
+  shader.vertexShader = 'varying vec2 maskUV;\n' + shader.vertexShader.replace('#include <project_vertex>', `
+    maskUV=uv;
     #include <project_vertex>
     if (floor(uv.x/128.)==64.) gl_Position=vec4(2.,2.,2.,1.);
   `)
@@ -134,3 +141,4 @@ function lightMaterial(mat, kind) {
 }
 lightMaterial(material, 'objects');
 lightMaterial(facadeMaterial, 'architecture');
+lightMaterial(foliage, 'foliage');

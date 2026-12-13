@@ -348,13 +348,14 @@ function flushFronts(parent) {
   g.setAttribute('position', new T.Float32BufferAttribute(fronts, 3));
   g.setAttribute('color', new T.Float32BufferAttribute(frontTint, 3));
   g.setAttribute('uv', new T.Float32BufferAttribute(frontUV, 2));
-  if (railFaces.length) {
-    g.setIndex(solidFaces.concat(railFaces));
+  if (railFaces.length || plantFaces.length) {
+    g.setIndex(solidFaces.concat(railFaces,plantFaces));
     g.addGroup(0, solidFaces.length, 0);
     g.addGroup(solidFaces.length, railFaces.length, 1);
-    parent.add(new T.Mesh(g, [facadeMaterial, rails]))
+    g.addGroup(solidFaces.length+railFaces.length,plantFaces.length,2);
+    parent.add(new T.Mesh(g, [facadeMaterial, rails, foliage]))
   } else parent.add(new T.Mesh(g, facadeMaterial));
-  solidFaces.length = railFaces.length = 0;
+  solidFaces.length = railFaces.length = plantFaces.length = 0;
   fronts = [];
   frontUV = [];
   frontTint = []
