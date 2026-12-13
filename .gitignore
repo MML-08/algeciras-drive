@@ -1,0 +1,4 @@
+raw.json
+*.osm.pbf
+__pycache__/
+.venv/
