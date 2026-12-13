@@ -154,6 +154,9 @@ function drive(dt) {
     hand = keys[' '];
   let input = Number(!!(keys.d || keys.arrowright)) - Number(!!(keys.a || keys.arrowleft));
   steer += (input - steer) * min(1, dt * 9);
+  const grade = slope(x, z, angle);
+  const gravity = 9.81 * grade / Math.sqrt(1 + grade * grade);
+  if (abs(speed) > .12 || gas || brake) speed -= gravity * dt;
   if (gas) speed += (speed < 0 ? 15 : 7.8) * dt;
   if (brake) speed -= (speed > 0 ? 16 : 4.5) * dt;
   speed = Math.sign(speed) * max(0, abs(speed) - (hand ? 21 : 1.16 + .005 * speed * speed) * dt);
@@ -189,17 +192,25 @@ function drive(dt) {
 
 function render() {
   refresh(x, z);
-  car.position.set(x, .16, z);
-  car.rotation.y = -angle;
+  const altitude = elevation(x, z);
+  const pitch = Math.atan(slope(x, z, angle, 2));
+  const bank = Math.atan(slope(x, z, angle + PI / 2, 2.4));
+  car.position.set(x, altitude + .04, z);
+  car.rotation.set(pitch, -angle, bank, 'YXZ');
   let dist = [7.25, 9.5, 3.9][view],
     height = [3.15, 5.6, 2][view];
   let clearance = cameraClearance(x, z, camAngle, dist);
   let tilt = Math.atan2(height - 1.6, clearance) - Math.atan2(height - 1.6, dist);
   dist = clearance;
-  camera.position.set(x - sin(camAngle) * dist, height, z + cos(camAngle) * dist);
+  const cx = x - sin(camAngle) * dist,
+    cz = z + cos(camAngle) * dist;
+  const grade = slope(x, z, camAngle, 8);
+  const eye = max(altitude + height - grade * dist, elevation(cx, cz) + 1.15);
+  camera.position.set(cx, eye, cz);
   camera.rotation.order = 'YXZ';
-  camera.rotation.set(-[.164, .3, .085][view] - tilt, -camAngle, 0);
-  horizon.position.set(x, 0, z);
+  camera.rotation.set(-[.164, .3, .085][view] - tilt + Math.atan((altitude + height - eye) / dist), -
+    camAngle, 0);
+  horizon.position.set(x, altitude * .9, z);
   sky.position.copy(camera.position);
   renderer.render(scene, camera)
 }
@@ -324,6 +335,9 @@ function gps(big = false) {
 
 function hud() {
   let km = Math.round(abs(speed) * 3.6);
+  let percent = Math.round(slope(x, z, angle, 7) * 100);
+  $('grade').textContent = Math.round(elevation(x, z)) + ' m  ·  ' + (percent > 0 ? '+' : '') + percent +
+    '%';
   $('speed').textContent = km;
   $('gear').textContent = km ? (speed < 0 ? 'R' : 'D') : 'N';
   $('street').textContent = near.s.name || places.find(([, X, Z]) => hypot(X - x, Z - z) < 230)?.[0] ||

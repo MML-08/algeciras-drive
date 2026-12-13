@@ -134,7 +134,7 @@ function palm(x, z, h = 8) {
       m = [x + u * .48, h + l, z + v * .48];
     for (let s of [-1, 1]) {
       let side = [m[0] - s * v * .155, m[1] - .42, m[2] + s * u * .155],
-        c = pick([0x348249, 0x58a13f, 0x27693e, 0x83b83d, 0x459443]);
+        c = pick([0x49613b, 0x6a803f, 0x354f37, 0x83954d, 0x506f43]);
       tri(b, m, side, c);
       tri(m, tip, side, c, .79);
       for (let j = 2; j < 7; j++) {
@@ -167,7 +167,17 @@ function key(x, z, s = cellSize) {
 function add(x, z, fn) {
   let k = key(x, z);
   if (!cells.has(k)) cells.set(k, []);
-  cells.get(k).push(fn)
+  cells.get(k).push(detail => {
+    const start = pos.length;
+    fn(detail);
+    // Keep architecture upright, extend foundations to meet uneven ground.
+    const level = elevation(x, z);
+    for (let i = start; i < pos.length; i += 3) {
+      const base = pos[i + 1];
+      if (base === 0) pos[i + 1] = min(level, elevation(pos[i], pos[i + 2])) - .6;
+      else pos[i + 1] += level
+    }
+  })
 }
 
 function road(s) {
@@ -180,25 +190,7 @@ function road(s) {
     d,
     name
   } = s, dx = (X - x) / d, dz = (Z - z) / d;
-  for (let [width, y, c] of [
-      [w + 3.8, .09, 0xd6c9b4],
-      [w + .56, .115, 0xf4eee2],
-      [w, .13, 0x515966]
-    ]) {
-    strip(x, z, X, Z, width, y, c);
-    disc(x, y, z, width / 2, width / 2, c);
-    disc(X, y, Z, width / 2, width / 2, c)
-  }
-  if (w >= 9) {
-    for (let side of [-1, 1]) {
-      let u = side * dz * (w / 2 - .35),
-        v = -side * dx * (w / 2 - .35);
-      strip(x + u, z + v, X + u, Z + v, .13, .148, 0xfff9df)
-    }
-    for (let i = 1; i < d - 1; i += 7) strip(x + dx * i, z + dz * i, x + dx * min(d, i + 3.3), z + dz * min(
-      d, i + 3.3), .17, .155, 0xfffced);
-  }
-  if (name === 'Paseo Juan Pérez Arriate' && Z < z && z < -900 && z > -1405) {
+  if (Z < z && z < -900 && z > -1405) {
     for (let i = 0; i < d; i += 4) {
       let u = x + dx * i - dz * 7.7,
         v = z + dz * i + dx * 7.7;
@@ -241,7 +233,8 @@ for (let [name, w, p] of roads)
       if (!index.has(k)) index.set(k, []);
       index.get(k).push(s)
     }
-    let parts = Math.ceil(d / 110);
+    if (name !== 'Paseo Juan Pérez Arriate') continue;
+    let parts = Math.ceil(d / 6);
     for (let j = 0; j < parts; j++) {
       let a = j / parts,
         b = (j + 1) / parts;
@@ -257,15 +250,6 @@ for (let [name, w, p] of roads)
       add((sub.x + sub.X) / 2, (sub.z + sub.Z) / 2, () => road(sub))
     }
   }
-for (let {
-    count,
-    a,
-    b,
-    width
-  }
-  of junctions.values()) {
-  if (count >= 3 && width >= 9) add(a, b, () => disc(a, .159, b, width * .56, width * .56, 0x515966, 16))
-}
 
 function nearest(x, z, all = false) {
   let best = Infinity,
@@ -297,11 +281,13 @@ function nearest(x, z, all = false) {
   }
   return hit
 }
-const paints = [0xfff4db, 0xfff5e6, 0xffdfad, 0xe29b77, 0xfffaf0, 0xffcc88, 0xeac6ac, 0xe8edeb, 0xfff4d5,
-  0xf6c29d
+const paints = [0xeee6d8, 0xe6d7c6, 0xe2c399, 0xc48167, 0xf4f0e9, 0xd7b493, 0xe2b79f, 0xe3e4de, 0xf0e6cd,
+  0xdba48a
 ];
 
 function building(h, p, detail) {
+  const avenue = p[0] > -620 && p[0] < -430 && p[1] > -510 && p[1] < 180;
+  if (avenue) h = max(h, 18 + floor(rand() * 5) * 3);
   let c = pick(paints),
     roof = pick([0xd69169, 0xb9694a, 0xe3d5c6, 0xd7bda0]);
   polygon(p, h, roof);
@@ -342,7 +328,7 @@ function building(h, p, detail) {
         wall(t - w / 2 - .1, w + .2, y - .12, 1.74, 0xfffbdf, .06);
         wall(t - w / 2, w, y, 1.5, shade, .09);
         wall(t - w / 2, w, y + 1.23, .27, 0x233d4b, .1);
-        if (y > 3 && k % 2 === 0) {
+        if (y > 3 && (avenue || k % 2 === 0)) {
           wall(t - w * .76, w * 1.52, y - .24, .22, 0xfff6df, .38);
           wall(t - w * .76, w * 1.52, y + .42, .09, 0x415162, .38)
         }
@@ -388,8 +374,6 @@ function cameraClearance(x, z, a, d) {
   return d
 }
 for (let [k, p] of areas) {
-  polygon(p, .018, k === 'beach' ? 0xf5dfaa : k === 'water' ? 0x36b6c9 : k === 'pitch' ? 0x70aa62 :
-    0x98bd67);
   if (['park', 'forest', 'wood', 'garden'].includes(k))
     for (let i = 0; i < p.length; i += 10) {
       let x = p[i],
@@ -400,9 +384,212 @@ for (let [k, p] of areas) {
       })
     }
 }
-polygon(sea, .04, 0x1daac3);
-box(0, -1, 0, 35000, 1, 35000, 0xd3cbb6);
-scene.add(mesh());
+// Paint the street layers onto a shared surface. The markings follow precisely
+// the same triangles as the wheels, even through intersections and sharp crests.
+const pavement = new Map();
+
+function cover(x, z, X, Z, type, item) {
+  for (let i = floor((x - 9) / 120); i <= floor((X + 9) / 120); i++)
+    for (let j = floor((z - 9) / 120); j <= floor((Z + 9) / 120); j++) {
+      const id = i * 10000 + j;
+      if (!pavement.has(id)) pavement.set(id, {
+        streets: [],
+        zones: [],
+        junctions: []
+      });
+      pavement.get(id)[type].push(item)
+    }
+}
+for (const s of segments) cover(min(s.x, s.X), min(s.z, s.Z), max(s.x, s.X), max(s.z, s.Z), 'streets', s);
+for (const j of junctions.values())
+  if (j.count >= 3) cover(j.a, j.b, j.a, j.b, 'junctions', j);
+for (const [k, p] of areas) {
+  let x = Infinity,
+    z = Infinity,
+    X = -Infinity,
+    Z = -Infinity;
+  const path = new Path2D();
+  for (let i = 0; i < p.length; i += 2) {
+    x = min(x, p[i]);
+    X = max(X, p[i]);
+    z = min(z, p[i + 1]);
+    Z = max(Z, p[i + 1]);
+    path.lineTo(p[i], p[i + 1])
+  }
+  path.closePath();
+  const color = k === 'beach' ? '#d7c098' : k === 'water' ? '#528392' : k === 'pitch' ? '#779363' :
+    '#899968';
+  cover(x, z, X, Z, 'zones', {
+    path,
+    color
+  })
+}
+
+function surfaceTexture(x, z, detail) {
+  let tile = pavement.get(key(x, z));
+  const size = tile?.streets.length ? (detail ? (low ? 512 : 960) : 192) : 96;
+  const canvas = document.createElement('canvas');
+  canvas.width = canvas.height = size + 4;
+  const c = canvas.getContext('2d', {
+    alpha: false
+  });
+  c.fillStyle = z > 4800 || x < -4100 ? '#989568' : '#c9bba5';
+  c.fillRect(0, 0, size + 4, size + 4);
+  const scale = size / 120;
+  c.setTransform(scale, 0, 0, scale, 2 - x * scale, 2 - z * scale);
+  if (tile) {
+    for (let {
+        path,
+        color
+      }
+      of tile.zones) {
+      c.fillStyle = color;
+      c.fill(path)
+    }
+    c.lineCap = 'round';
+
+    function line(s, w, color, offset = 0) {
+      const u = (s.Z - s.z) * offset / s.d,
+        v = (s.x - s.X) * offset / s.d;
+      c.beginPath();
+      c.moveTo(s.x + u, s.z + v);
+      c.lineTo(s.X + u, s.Z + v);
+      c.lineWidth = w;
+      c.strokeStyle = color;
+      c.stroke()
+    }
+    for (let [extra, color] of [
+        [3.8, '#c7af97'],
+        [.46, '#e1d7c5'],
+        [0, '#737373']
+      ]) {
+      for (let s of tile.streets) line(s, s.w + extra, color)
+    }
+    c.lineCap = 'butt';
+    for (let s of tile.streets)
+      if (s.w >= 9) {
+        for (let side of [-1, 1]) line(s, .18, '#efe9d9', side * (s.w / 2 - .35));
+        c.setLineDash([3.25, 4]);
+        line(s, .21, '#f8f2e5');
+        c.setLineDash([])
+      }
+    c.fillStyle = '#737373';
+    for (let {
+        a,
+        b,
+        width
+      }
+      of tile.junctions) {
+      c.beginPath();
+      c.arc(a, b, width * .49, 0, 2 * PI);
+      c.fill()
+    }
+  }
+  const tex = new T.CanvasTexture(canvas);
+  tex.colorSpace = T.SRGBColorSpace;
+  tex.flipY = false;
+  tex.repeat.setScalar(size / (size + 4));
+  tex.offset.setScalar(2 / (size + 4));
+  tex.anisotropy = low ? 2 : 8;
+  if (detail) tex.minFilter = T.LinearFilter;
+  return tex
+}
+
+function ground(x, z, detail) {
+  const g = new T.PlaneGeometry(120, 120, 20, 20);
+  g.rotateX(-PI / 2);
+  g.translate(x + 60, 0, z + 60);
+  const attr = g.attributes.position;
+  for (let i = 0; i < attr.count; i++) attr.setY(i, elevation(attr.getX(i), attr.getZ(i)));
+  // PlaneGeometry has V=1 on the north edge. Canvas row zero is north.
+  const uv = g.attributes.uv;
+  for (let i = 0; i < uv.count; i++) uv.setY(i, 1 - uv.getY(i));
+  // Shade slopes from the same world-space samples on both sides of each seam.
+  const shades = [];
+  for (let i = 0; i < attr.count; i++) {
+    const X = attr.getX(i),
+      Z = attr.getZ(i);
+    const shade = max(.65, min(1.13, .97 + .024 * (elevation(X + 6, Z + 6) - elevation(X - 6, Z - 6))));
+    shades.push(shade, shade, shade)
+  }
+  g.setAttribute('color', new T.Float32BufferAttribute(shades, 3));
+  const m = new T.MeshBasicMaterial({
+    map: surfaceTexture(x, z, detail),
+    vertexColors: true
+  });
+  return new T.Mesh(g, m)
+}
+
+// Open water remains at sea level rather than rising with the street.
+const ocean = new T.Mesh(new T.PlaneGeometry(34000, 34000), new T.MeshBasicMaterial({
+  color: 0x397f9a
+}));
+ocean.rotation.x = -PI / 2;
+scene.add(ocean);
+// Coarse outer ring with six-metre samples along the shared inner edge.
+// Its vertices are updated only on crossing a 120 m cell boundary.
+let hills;
+
+function refreshHills(x, z, r) {
+  const cx = floor(x / 120) * 120 + 60,
+    cz = floor(z / 120) * 120 + 60;
+  const inner = 120 * r + 60,
+    outer = low ? 684 : 1020;
+  const vertices = [],
+    colors = [];
+
+  function point(a, b) {
+    const X = cx + a,
+      Z = cz + b;
+    return [X, elevation(X, Z), Z]
+  }
+
+  function face(a, b, c) {
+    vertices.push(...a, ...b, ...c);
+    const shade = max(.65, min(1.15, .88 + (b[1] - c[1]) * .016));
+    const base = col(a[1] < 4 ? 0xb7af8d : 0x89956e);
+    for (let i = 0; i < 3; i++) colors.push(base.r * shade, base.g * shade, base.b * shade)
+  }
+  for (let i = -outer; i < outer; i += 24)
+    for (let j = -outer; j < outer; j += 24) {
+      if (abs(i + 12) < inner && abs(j + 12) < inner) continue;
+      const a = point(i, j),
+        b = point(i + 24, j),
+        c = point(i + 24, j + 24),
+        d = point(i, j + 24);
+      if (max(abs(i + 12), abs(j + 12)) === inner + 12) {
+        const center = point(i + 12, j + 12);
+        for (const [u, v] of [
+            [a, b],
+            [b, c],
+            [c, d],
+            [d, a]
+          ]) {
+          let last = u;
+          const split = max(abs((u[0] + v[0]) / 2 - cx), abs((u[2] + v[2]) / 2 - cz)) === inner ? 4 : 1;
+          for (let l = 1; l <= split; l++) {
+            const next = l === split ? v : point(u[0] - cx + (v[0] - u[0]) * l / 4, u[2] - cz + (v[2] - u[
+              2]) * l / 4);
+            face(last, next, center);
+            last = next
+          }
+        }
+      } else {
+        face(a, b, d);
+        face(b, c, d)
+      }
+    }
+  if (hills) {
+    hills.geometry.dispose();
+    scene.remove(hills)
+  }
+  const g = new T.BufferGeometry();
+  g.setAttribute('position', new T.Float32BufferAttribute(vertices, 3));
+  g.setAttribute('color', new T.Float32BufferAttribute(colors, 3));
+  hills = new T.Mesh(g, material);
+  scene.add(hills)
+}
+
 // Keep both levels of detail cached. Stream changed cells over several frames.
 const chunks = new Map();
 let lastChunk, low = false,
@@ -416,11 +603,10 @@ function refresh(x, z) {
     queue = [];
     for (let m of chunks.values()) m.visible = false;
     let r = low ? 2 : 3;
+    refreshHills(x, z, r);
     for (let i = -r; i <= r; i++)
       for (let j = -r; j <= r; j++) {
-        let id = k + i * 10000 + j,
-          list = cells.get(id);
-        if (!list) continue;
+        let id = k + i * 10000 + j;
         let distance = max(abs(i), abs(j)),
           detail = distance <= 1,
           cacheKey = id * 2 + Number(detail);
@@ -431,6 +617,8 @@ function refresh(x, z) {
           if (old) old.visible = true;
           queue.push({
             id,
+            gx: (floor(x / 120) + i) * 120,
+            gz: (floor(z / 120) + j) * 120,
             detail,
             cacheKey,
             distance,
@@ -444,25 +632,32 @@ function refresh(x, z) {
   while (queue.length) {
     let {
       id,
+      gx,
+      gz,
       detail,
       cacheKey,
       old
     } = queue.shift();
     if (old) old.visible = false;
-    for (let [i, fn] of cells.get(id).entries()) {
+    for (let [i, fn] of(cells.get(id) || []).entries()) {
       seed = id * 179 + i * 2171;
       fn(detail)
     }
     let m = mesh();
+    m.add(ground(gx, gz, detail));
     chunks.set(cacheKey, m);
     scene.add(m);
     if (!instant && performance.now() > deadline) break
   }
-  if (chunks.size > 95)
+  if (chunks.size > 68)
     for (let [id, m] of chunks)
       if (!m.visible) {
         scene.remove(m);
         m.geometry.dispose();
+        const patch = m.children[0];
+        patch.geometry.dispose();
+        patch.material.map.dispose();
+        patch.material.dispose();
         chunks.delete(id)
       }
 }
@@ -491,7 +686,8 @@ for (let j = 0; j < 2; j++) {
     if (a > .77 && a < 2.8) h = 0;
     if (a > 3.7 && a < 6.1) h *= 2;
     let p = [x, h - j * 25, z];
-    if (prev) quad(prev, p, [x, -20, z], [prev[0], -20, prev[2]], j ? 0x8db4ba : 0xa0c0ce, .96 + rand() *
+    if (prev && (h > 0 || prev[1] > 0)) quad(prev, p, [x, -20, z], [prev[0], -20, prev[2]], j ? 0x8db4ba :
+      0xa0c0ce, .96 + rand() *
       .07);
     prev = p
   }
@@ -512,7 +708,8 @@ let profile = [
 for (let i = 1; i < profile.length; i++) {
   let [a, h] = profile[i - 1], [b, H] = profile[i];
   quad([sin(a) * 800, h, -cos(a) * 800], [sin(b) * 800, H, -cos(b) * 800], [sin(b) * 800, -4, -cos(b) *
-    800], [sin(a) * 800, -4, -cos(a) * 800], 0x819fb0, .89 + rand() * .16)
+    800
+  ], [sin(a) * 800, -4, -cos(a) * 800], 0x819fb0, .89 + rand() * .16)
 }
 const horizon = mesh(new T.MeshBasicMaterial({
   vertexColors: true,
@@ -520,6 +717,11 @@ const horizon = mesh(new T.MeshBasicMaterial({
   fog: false
 }));
 scene.add(horizon);
+
+function drape() {
+  for (let i = 0; i < pos.length; i += 3) pos[i + 1] += elevation(pos[i], pos[i + 2]);
+  scene.add(mesh())
+}
 for (let z = -1370; z < -915; z += 19) {
   let hit = nearest(-645, z);
   if (!hit) continue;
@@ -536,13 +738,14 @@ for (let z = -1370; z < -915; z += 19) {
 for (let z = -1310; z < -943; z += 15) {
   let x = nearest(-675, z).x - 7.5;
   palm(x, z, 8 + rand() * 3);
-  disc(x, .16, z, 1.6, 1.4, 0x829e4a);
+  disc(x, .16, z, 1.6, 1.4, 0x767f43);
 }
 for (let z = -1290; z < -934; z += 36) lamp(nearest(-675, z).x - 6.5, z, 1)
+drape();
 for (let i = 0; i < 1100; i++) {
   let x = -627 + rand() * 480,
     z = -1240 - rand() * 820;
-  strip(x, z, x + rand() * 6, z, .14, .063, pick([0x67d9df, 0x47cbd9, 0x9fe5e6]))
+  strip(x, z, x + rand() * 6, z, .14, .063, pick([0x699eab, 0x4c879e, 0x8db3bd]))
 }
 
 function boat(x, z, s) {
@@ -587,7 +790,7 @@ function cylinder(x, z, y, r, h, c, n = 24) {
 function grove(x, z) {
   box(x, 0, z, .55, 4, .55, 0x765034);
   blob(x, 5, z, 3.8, 3.7, 3.8, pick([0x4e913c, 0x338447, 0x72a342]));
-  disc(x - .7, .075, z, 3.6, 3, 0x648f47)
+  disc(x, .05, z, .84, .84, 0x747c47)
 }
 add(-651, -130, () => {
   const x = -652,
@@ -655,19 +858,36 @@ add(-2262, -3674, () => {
     }
   }
 });
-add(1220, 5862, () => {
-  box(1216, 0, 5860, 23, 6, 16, 0xffedcd);
-  cylinder(1220, 5862, 0, 4.9, 19, 0xc18a52);
-  for (let i of [6, 17, 19]) cylinder(1220, 5862, i, 5.4, .62, 0xf2cd8b);
-  cylinder(1220, 5862, 19.5, 3.1, 4, 0x344a54);
-  cylinder(1220, 5862, 20, 3.2, 2, 0xffe794);
-  blob(1220, 23.5, 5862, 3.5, 2.6, 3.5, 0x334553)
+add(1227, 5862, () => {
+  box(1231, 0, 5858, 15, 6, 16, 0xffedcd);
+  cylinder(1227, 5862, 0, 4.9, 19, 0xc18a52);
+  for (let i of [6, 17, 19]) cylinder(1227, 5862, i, 5.4, .62, 0xf2cd8b);
+  cylinder(1227, 5862, 19.5, 3.1, 4, 0x344a54);
+  cylinder(1227, 5862, 20, 3.2, 2, 0xffe794);
+  blob(1227, 23.5, 5862, 3.5, 2.6, 3.5, 0x334553)
 });
 for (let i = 0; i < 90; i++) {
   let X = -862 + rand() * 120,
     Z = -595 + rand() * 185;
   if (X < -867 + (Z + 595) * .34 || X > -766 + (Z + 595) * .1) continue;
   add(X, Z, () => grove(X, Z))
+}
+// Median plantings on the paired carriageways of Virgen del Carmen.
+for (const s of segments) {
+  if (s.name !== 'Avenida Virgen del Carmen' || s.z < -490 || s.z > 150 || s.Z > s.z || s.d < 13) continue;
+  const dx = (s.X - s.x) / s.d,
+    dz = (s.Z - s.z) / s.d;
+  for (let j = 7; j < s.d - 3; j += 6) {
+    const X = s.x + dx * j + dz * 5.7,
+      Z = s.z + dz * j - dx * 5.7;
+    const hit = nearest(X, Z);
+    if (hit.dist < 4.8) continue;
+    add(X, Z, detail => {
+      box(X, 0, Z, 1.15, .46, 5.9, 0xa46e54, atan2(-dx, dz));
+      box(X, .4, Z, 1.11, .36, 5.9, 0x647541, atan2(-dx, dz));
+      if (detail && j % 18 === 7) palm(X, Z, 10)
+    })
+  }
 }
 for (let s of segments) {
   if (s.d < 34 || s.w < 9 || s.name === 'Paseo Juan Pérez Arriate') continue;
@@ -711,12 +931,14 @@ function signBoard(x, z, dir, lines) {
   let m = new T.Mesh(new T.PlaneGeometry(5.4, 1.8), new T.MeshBasicMaterial({
     map: texture
   }));
-  m.position.set(x, 3.8, z);
+  m.position.set(x, elevation(x, z) + 3.8, z);
   m.rotation.y = dir;
   scene.add(m);
+  const start = pos.length;
   for (let i of [-1, 1]) box(x + i * 1.72 * cos(dir), 0, z - i * 1.72 * sin(dir) - .1, .11, 3.6, .11,
     0x758289);
-  box(x, 2.9, z - .08, 5.44, 1.82, .08, 0xadb4b5, -dir)
+  box(x, 2.9, z - .08, 5.44, 1.82, .08, 0xadb4b5, -dir);
+  for (let i = start + 1; i < pos.length; i += 3) pos[i] += elevation(x, z)
 }
 signBoard(-650.4, -1080, -.06, ['↑  El Rinconcillo', '←  Centro']);
 signBoard(-639.3, -1247, -.06, ['↑  El Rinconcillo', '←  A-7']);

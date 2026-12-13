@@ -8,7 +8,7 @@ with sync_playwright() as pw:
     errors = []
     page.on("pageerror", lambda e: errors.append(str(e)))
     page.goto(Path("index.html").resolve().as_uri())
-    page.wait_for_function("renderer.info.render.frame > 0")
+    page.wait_for_function("typeof renderer !== 'undefined' && renderer.info.render.frame > 0")
     page.keyboard.press("Escape")
     page.click("#quality")
     page.click("#resume")
@@ -38,6 +38,24 @@ with sync_playwright() as pw:
         page.locator("#places button").nth(i).click()
         page.wait_for_function("!mode && lastChunk===key(x,z) && !queue.length")
         assert page.evaluate("near.dist<2.1 && renderer.info.render.triangles>1000")
+    # Confirm that the mesh, car and longitudinal acceleration share the DEM.
+    result = page.evaluate("""() => {
+        const [name,X,Z,a]=places[2];
+        spawn(X,Z,a); render();
+        const hill=elevation(x,z),grade=slope(x,z,a),pitch=car.rotation.x;
+        const coast=elevation(-660,-1050),plaza=elevation(-623,-140);
+        const patch=chunks.get(2*key(x,z)+1).children[0];
+        const ray=new THREE.Raycaster(new THREE.Vector3(x,1000,z),new THREE.Vector3(0,-1,0));
+        const surface=ray.intersectObject(patch)[0].point.y;
+        speed=10;drive(.01);const uphill=speed;
+        spawn(X,Z,a+Math.PI);speed=10;drive(.01);const downhill=speed;
+        return {hill,grade,pitch,coast,plaza,surface,uphill,downhill}
+    }""")
+    print("Terrain", result)
+    assert 2 < result["coast"] < 6 and 14 < result["plaza"] < 20
+    assert 42 < result["hill"] < 60 and result["grade"] > .02
+    assert abs(result["hill"] - result["surface"]) < .005
+    assert result["pitch"] > 0 and result["uphill"] < result["downhill"]
     page.keyboard.press("c")
     page.keyboard.press("v")
     assert page.evaluate("view===1 && sound")
