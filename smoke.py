@@ -48,9 +48,16 @@ with sync_playwright() as pw:
     page.mouse.move(X,Z)
     page.mouse.wheel(0,-120)
     page.wait_for_function("atlasView.scale > .058")
+    page.wait_for_function("!document.getElementById('target').hidden")
+    assert "Altitud" in page.locator("#mapHint").inner_text()
     page.mouse.click(X,Z)
     page.wait_for_function("!mode && lastChunk===key(x,z)")
     assert page.evaluate("!near && insideTown(x,z) && elevation(x,z)>200")
+    assert page.is_visible("#toast")
+    before = page.evaluate("[x,z]")
+    mini = page.locator("#mini").bounding_box()
+    page.mouse.click(mini["x"]+mini["width"]*.5, mini["y"]+mini["height"]*.4, button="right")
+    assert page.evaluate("([X,Z]) => Math.abs(Math.hypot(x-X,z-Z)-40)<4 && !mode && speed===0",before)
     assert page.evaluate("""() => {
         const X=x,Z=z;
         angle=Math.PI/2;keys.w=true;

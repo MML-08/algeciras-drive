@@ -12,21 +12,25 @@
 @media(pointer:coarse){#touch{display:flex;position:absolute;bottom:12px;left:12px;right:12px;gap:8px}#touch button{width:56px;height:56px;font-size:27px}#radar,#dial{bottom:80px;width:108px}#gear{font-size:12px}#touch button:active{color:var(--mint)}}
 #grade{margin-top:4px;color:#c1d9e1;font:13px Barlow;white-space:pre}
 #credit{position:fixed;bottom:2px;right:6px;color:white;font:10px Arial;text-shadow:0 1px 3px black;background:#0b1c2b85;padding:2px 5px;border-radius:4px;text-decoration:none}
+.mapWrap{position:relative;align-self:start;line-height:0;overflow:hidden;border-radius:12px}
+#target{position:absolute;pointer-events:none;transform:translate(-50%,-50%);width:22px;height:22px;border:2px solid var(--mint);border-radius:50%;box-shadow:0 0 0 2px #09243699;background:#57f2cc38}
+#target.invalid{background:#ff71684d;border-color:#ff867c}
+#mapHint{min-height:18px}
 </style></head>
 <body>
 <canvas id="game"></canvas>
 <div id="location" class="glass"><svg viewBox="0 0 24 24"><path d="M20 10c0 5-8 12-8 12S4 15 4 10a8 8 0 1 1 16 0Z"/><circle cx="12" cy="10" r="3"/></svg><div><small>ALGECIRAS · CÁDIZ</small><div id="street">Paseo Juan Pérez Arriate</div><div id="grade" title="Elevation and grade"></div></div></div>
 <nav>
 <button id="sound" title="Toggle sound (V)" aria-label="Toggle sound"><svg viewBox="0 0 24 24"><path d="M3 9h4l5-4v14l-5-4H3Z"/><path id="waves" d="m16 10 5 5m0-5-5 5"/></svg></button>
-<button id="map" title="City map (M)" aria-label="City map"><svg viewBox="0 0 24 24"><path d="m2 6 7-3 6 3 7-3v15l-7 3-6-3-7 3Zm7-3v15m6-12v15"/></svg></button>
+<button id="map" title="Mapa y teletransporte (M)" aria-label="Mapa y teletransporte"><svg viewBox="0 0 24 24"><path d="m2 6 7-3 6 3 7-3v15l-7 3-6-3-7 3Zm7-3v15m6-12v15"/></svg></button>
 <button id="pause" title="Pause (Esc)" aria-label="Pause"><svg viewBox="0 0 24 24" fill="currentColor"><path style="stroke-width:4" d="M8 5v14m8-14v14"/></svg></button>
 </nav>
-<button id="radar" title="Open city map"><canvas id="mini" width="420" height="420"></canvas></button>
+<button id="radar" title="Abrir mapa · Clic derecho para teletransportarte"><canvas id="mini" width="420" height="420"></canvas></button>
 <div id="dial" class="glass"><canvas id="gauge" width="400" height="400"></canvas><div id="speed">0</div><small>KM/H</small><b id="gear">N</b></div>
 <div class="glass" id="keys"><span><kbd>W</kbd><kbd>S</kbd> Drive</span><span><kbd>A</kbd><kbd>D</kbd> Steer</span><span><kbd>Space</kbd> Brake</span><span><kbd>R</kbd> Reset</span></div>
 <div id="touch"><button data-key="a">◀</button><button data-key="d">▶</button><button style="margin-left:auto" data-key="s">▼</button><button data-key="w">▲</button></div>
 <div id="toast" class="glass" hidden></div>
 <a id="credit" href="https://www.ign.es/web/ign/portal/ide-area-nodo-ide-ign" target="_blank">Relieve derivado del MDT © IGN · CC BY 4.0</a>
-<div id="overlay" hidden><section class="glass panel" id="menu"><small>ALGECIRAS DRIVE</small><h1>Paused</h1><p>W / S or ↑ / ↓ &nbsp; Accelerate, brake &amp; reverse<br>A / D or ← / → &nbsp; Steer<br>Space &nbsp; Handbrake<br>R &nbsp; Return to the nearest road<br>C &nbsp; Change camera<br>Q / E or drag &nbsp; Look around<br>M &nbsp; City map &amp; fast travel<br>V &nbsp; Toggle engine sound</p><button class="primary" id="resume">Resume drive</button><button id="quality">Graphics · Auto</button><button id="restart">Restart at the waterfront</button><br><a href="https://www.openstreetmap.org/copyright" target="_blank">Map data © OpenStreetMap contributors · ODbL</a><br><a href="https://www.catastro.hacienda.gob.es/webinspire/" target="_blank">Edificios © Dirección General del Catastro · Ministerio de Hacienda</a></section>
-<section class="glass panel" id="atlas"><small>FAST TRAVEL</small><h1>Algeciras</h1><div class="row"><canvas id="big" style="cursor:crosshair" width="900" height="900"></canvas><div id="places"></div></div><div id="mapHint" style="margin:5px 0;color:#a8eada;font-size:14px"></div><button id="back">Back to driving</button><a href="https://www.openstreetmap.org/copyright" target="_blank">© OpenStreetMap contributors · ODbL</a><br><a href="https://www.catastro.hacienda.gob.es/webinspire/" target="_blank">Edificios © Dirección General del Catastro · Ministerio de Hacienda</a></section></div>
+<div id="overlay" hidden><section class="glass panel" id="menu"><small>ALGECIRAS DRIVE</small><h1>Paused</h1><p>W / S or ↑ / ↓ &nbsp; Accelerate, brake &amp; reverse<br>A / D or ← / → &nbsp; Steer<br>Space &nbsp; Handbrake<br>R &nbsp; Return to the nearest road<br>C &nbsp; Change camera<br>Q / E or drag &nbsp; Look around<br>M &nbsp; Mapa y teletransporte<br>V &nbsp; Toggle engine sound</p><button class="primary" id="resume">Resume drive</button><button id="quality">Graphics · Auto</button><button id="restart">Restart at the waterfront</button><br><a href="https://www.openstreetmap.org/copyright" target="_blank">Map data © OpenStreetMap contributors · ODbL</a><br><a href="https://www.catastro.hacienda.gob.es/webinspire/" target="_blank">Edificios © Dirección General del Catastro · Ministerio de Hacienda</a></section>
+<section class="glass panel" id="atlas"><small>TELETRANSPORTE</small><h1>Algeciras</h1><div class="row"><div class="mapWrap"><canvas id="big" style="cursor:crosshair" width="900" height="900"></canvas><span id="target" hidden></span></div><div id="places"></div></div><div id="mapHint" style="margin:5px 0;color:#a8eada;font-size:14px"></div><button id="back">Volver a conducir</button><a href="https://www.openstreetmap.org/copyright" target="_blank">© OpenStreetMap contributors · ODbL</a><br><a href="https://www.catastro.hacienda.gob.es/webinspire/" target="_blank">Edificios © Dirección General del Catastro · Ministerio de Hacienda</a></section></div>
 <script src="three.min.js"></script><script src="city.js"></script><script src="heights.js"></script><script src="terrain.js"></script></body></html>

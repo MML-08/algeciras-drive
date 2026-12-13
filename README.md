@@ -7,7 +7,7 @@ Open **index.html** in a desktop browser with WebGL enabled. The game requires a
 - W/S or ↑/↓ to accelerate, brake and reverse. A/D or ←/→ to steer.
 - Space for the handbrake. R centers the car on the nearest street.
 - Q/E or drag to look around. C cycles through three camera positions.
-- M opens the city map with 13 fast-travel stops. Scroll over the map to zoom and click inside the outline for free placement. V toggles sound.
+- M opens the city map with 13 fast-travel stops. Scroll over the map to zoom and click inside the outline for free placement. Hover for distance and elevation. Right-click the minimap to teleport nearby without opening the full map. V toggles sound.
 - Esc pauses and lets you cycle between Auto, Low and High graphics. Low caps the rendering width at 960 pixels and reduces the scenery radius.
 
 You can leave the streets and drive over beaches, squares, parks and hillsides. The map selects the nearest clear patch when a click falls inside a building. The coastline, municipal boundary, buildings and parked vehicles have collision geometry. Small decorative features such as plants and street furniture are passable.

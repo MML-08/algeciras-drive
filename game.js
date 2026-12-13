@@ -454,7 +454,7 @@ function menu(m) {
   $('overlay').hidden = false;
   $('menu').hidden = m !== 'pause';
   $('atlas').hidden = m !== 'map';
-  $('mapHint').textContent = 'Click to drive anywhere inside the outline. Scroll to zoom.';
+  clearTarget();
   if (m === 'map') {
     atlasView = {
       ...mapHome
@@ -576,7 +576,10 @@ const places = [
 places.forEach(([n, X, Z, a, look], i) => {
   let b = document.createElement('button');
   b.textContent = (i + 1) + ' · ' + n;
-  b.onclick = () => spawn(X, Z, a, look);
+  b.onclick = () => {
+    spawn(X, Z, a, look);
+    teleportNotice(n)
+  };
   $('places').append(b)
 });
 
@@ -607,23 +610,74 @@ $('big').onwheel = e => {
     x: X - dx / scale,
     z: Z - dz / scale
   };
-  gps(true)
+  gps(true);
+  previewTarget(e)
 };
-$('big').onclick = e => {
-  const {
-    X,
-    Z
-  } = mapPosition(e);
-  const pin = pins.find(([u, v]) => hypot(u - X, v - Z) * atlasView.scale < 14);
+const mapHelp = 'Haz clic para teletransportarte · Usa la rueda para acercar el mapa';
+let toastTimer;
+function teleportNotice(message) {
+  const toast = $('toast');
+  toast.textContent = message;
+  toast.hidden = false;
+  clearTimeout(toastTimer);
+  toastTimer = setTimeout(() => toast.hidden = true, 1800)
+}
+
+function clearTarget() {
+  $('target').hidden = true;
+  $('mapHint').textContent = mapHelp
+}
+
+function targetAt(e) {
+  const {X, Z} = mapPosition(e);
+  const pin = pins.find(([u, v]) => hypot(u-X, v-Z)*atlasView.scale < 14);
   if (pin) {
-    $('places').children[pin[2]].click();
-    return
+    const [name, x, z] = places[pin[2]];
+    return {x, z, name, index:pin[2]}
   }
-  const spot = freeSpot(X, Z, angle);
+  return freeSpot(X, Z, angle)
+}
+
+function previewTarget(e) {
+  const spot = targetAt(e);
+  const marker = $('target');
+  const {dx,dz} = mapPosition(e);
+  const fixed = spot && spot.index === undefined;
+  marker.hidden = false;
+  marker.classList.toggle('invalid', !spot);
+  marker.style.left = (50 + (fixed ? (spot.x-atlasView.x)*atlasView.scale : dx)/9) + '%';
+  marker.style.top = (50 + (fixed ? (spot.z-atlasView.z)*atlasView.scale : dz)/9) + '%';
   if (!spot) {
-    $('mapHint').textContent = 'Choose open land inside Algeciras.';
+    $('mapHint').textContent = 'Elige un punto en tierra dentro de Algeciras.';
     return
   }
+  const d = hypot(spot.x-x,spot.z-z);
+  const distance = d < 1000 ? Math.round(d)+' m' : (d/1000).toFixed(1)+' km';
+  $('mapHint').textContent = 'Clic para ir a '+(spot.name || 'este punto')+' · '+distance+' · Altitud '+Math.round(elevation(spot.x,spot.z))+' m'
+}
+
+$('big').onpointermove = previewTarget;
+$('big').onpointerleave = clearTarget;
+$('big').onclick = e => {
+  const spot = targetAt(e);
+  if (!spot) return previewTarget(e);
+  if (spot.index !== undefined) return $('places').children[spot.index].click();
+  teleport(spot)
+};
+
+// Invert the heading-up minimap transform for short-range jumps.
+$('radar').oncontextmenu = e => {
+  e.preventDefault();
+  if (mode) return;
+  const b = $('mini').getBoundingClientRect();
+  const dx = ((e.clientX-b.left)/b.width-.5)*420/1.04;
+  const dz = ((e.clientY-b.top)/b.height-.5)*420/1.04;
+  const spot = freeSpot(x+dx*cos(angle)-dz*sin(angle),z+dx*sin(angle)+dz*cos(angle),angle);
+  if (spot) teleport(spot);
+  else teleportNotice('Elige un punto en tierra dentro de Algeciras.')
+};
+
+function teleport(spot) {
   x = spot.x;
   z = spot.z;
   near = nearest(x, z);
@@ -631,7 +685,8 @@ $('big').onclick = e => {
   speed = steer = 0;
   overview = null;
   lastChunk = null;
-  closeMenu()
-};
+  closeMenu();
+  teleportNotice(near && near.dist < 6 && near.s.name ? near.s.name : 'Teletransporte completado')
+}
 spawn();
 requestAnimationFrame(frame);
