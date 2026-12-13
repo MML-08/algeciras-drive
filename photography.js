@@ -43,20 +43,27 @@ function decodeSky(encoded) {
   map.needsUpdate = true;
   return map
 }
+async function decodePhoto(data) {
+  const image = new Image();
+  image.src = 'data:image/jpeg;base64,' + data;
+  await image.decode();
+  return image
+}
+
 async function loadSurfaces() {
   const skyMap = decodeSky(photoAssets[2]);
   const [asphalt, pavers] = await Promise.all(photoAssets.slice(0, 2).map(async data => {
-    const image = new Image();
-    image.src = 'data:image/jpeg;base64,' + data;
-    await image.decode();
+    const image = await decodePhoto(data);
     const tex = new THREE.Texture(image);
     tex.wrapS = tex.wrapT = THREE.RepeatWrapping;
     tex.anisotropy = 4;
     tex.needsUpdate = true;
     return tex
   }));
-  photoAssets.length = 0;
+  const masonry = await Promise.all(wallAssets.map(decodePhoto));
+  wallAssets.length = photoAssets.length = 0;
   return {
+    masonry,
     skyMap,
     asphalt,
     pavers

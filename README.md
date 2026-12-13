@@ -40,7 +40,9 @@ Palette and avenue references include [a Street View capture published by 20minu
 
 The offline pack uses [Asphalt 02](https://polyhaven.com/a/asphalt_02), [Rectangular Paving](https://polyhaven.com/a/rectangular_paving) and [Kloofendal 48d Partly Cloudy PureSky](https://polyhaven.com/a/kloofendal_48d_partly_cloudy_puresky) from Poly Haven under CC0. These provide surface detail and lighting references. The sky photograph is generic. The promenade also draws on [municipal photography of Juan Perez Arriete](https://www.algeciras.es/es/detalle-de-noticia/El-Ayuntamiento-renovara-los-maceteros-de-la-avenida-Juan-Perez-Arriete/).
 
-Run `python textures.py` with requests installed to rebuild surfaces.js from the Poly Haven API. The game loads the bundled images locally and needs no API access.
+Facade materials include [White Stucco](https://polyhaven.com/a/white_stucco) and [Red Bricks 04](https://polyhaven.com/a/red_bricks_04) from Poly Haven under CC0. They are composited into a shared texture atlas at startup. The balcony depths, awnings and roller shutters draw on [Avenida Virgen del Carmen 75](https://www.idealista.com/maps/algeciras-cadiz/avenida-virgen-del-carmen/75/) and [street-level photography of the avenue](https://www.locales.es/algeciras/venta/local73031). These reference photos are not bundled. Shop names and interiors are fictional.
+
+Run `python textures.py` with requests installed to rebuild surfaces.js and masonry.js from the Poly Haven API. The game loads the bundled images locally and needs no API access.
 
 ## Development
 

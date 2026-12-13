@@ -10,6 +10,12 @@ def fetch(name):
     print(name,len(data),data[:72],flush=True)
     assert hashlib.md5(data).hexdigest()==item['md5']
     return base64.b64encode(data).decode()
-with ThreadPoolExecutor(3) as pool:
-    assets=list(pool.map(fetch,names))
-Path('surfaces.js').write_text('// Poly Haven CC0. Sources in textures.py\nconst photoAssets='+json.dumps(assets)+';\n')
+def pack(file, variable, sources):
+    with ThreadPoolExecutor(3) as pool:
+        assets = list(pool.map(fetch, sources))
+    Path(file).write_text('// Poly Haven CC0. Sources in textures.py\nconst ' +
+                          variable + '=' + json.dumps(assets) + ';\n')
+
+if __name__ == '__main__':
+    pack('surfaces.js', 'photoAssets', names)
+    pack('masonry.js', 'wallAssets', ['white_stucco', 'red_bricks_04'])

@@ -7,6 +7,15 @@ const depthOnly = new T.MeshDepthMaterial({
   side: T.DoubleSide
 });
 depthOnly.colorWrite = false;
+// Skip the thin railing cutouts in the cached depth pass. Their spacing is
+// close to the texel size, which would otherwise cause flickering stripes.
+depthOnly.onBeforeCompile = shader => {
+  shader.vertexShader = shader.vertexShader.replace('#include <project_vertex>', `
+    #include <project_vertex>
+    if (floor(uv.x/128.)==64.) gl_Position=vec4(2.,2.,2.,1.);
+  `)
+};
+depthOnly.defaultAttributeValues = { uv: [0,0] };
 const lightMatrix = new T.Matrix4();
 const sunUniforms = {
   sunDepth: {
