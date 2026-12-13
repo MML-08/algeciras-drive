@@ -17,9 +17,12 @@ with sync_playwright() as pw:
     page.keyboard.down("w")
     page.wait_for_function("speed > 4")
     print("Moving FPS (Low)",page.evaluate("""async () => {
-        let start=performance.now(), n=renderer.info.render.frame;
+        let start=performance.now(), n=0, active=true;
+        function count(){if(active){n++; requestAnimationFrame(count)}}
+        requestAnimationFrame(count);
         await new Promise(resolve=>setTimeout(resolve,3000));
-        return Math.round(1000*(renderer.info.render.frame-n)/(performance.now()-start))
+        active=false;
+        return Math.round(1000*n/(performance.now()-start))
     }"""))
     page.keyboard.up("w")
     assert page.evaluate("z < -1060")
@@ -91,7 +94,7 @@ with sync_playwright() as pw:
         spawn(X,Z,a); render();
         const hill=elevation(x,z),grade=slope(x,z,a),pitch=car.rotation.x;
         const coast=elevation(-660,-1050),plaza=elevation(-623,-140);
-        const patch=chunks.get(2*key(x,z)+1).children[0];
+        const patch=chunks.get(chunkKey(key(x,z),true)).children[0];
         const ray=new THREE.Raycaster(new THREE.Vector3(x,1000,z),new THREE.Vector3(0,-1,0));
         const surface=ray.intersectObject(patch)[0].point.y;
         speed=10;drive(.01);const uphill=speed;

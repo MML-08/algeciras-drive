@@ -121,28 +121,23 @@ function blob(x, y, z, w, h, d, c, n = 7) {
 
 function palm(x, z, h = 8) {
   const q = h / 8;
-  box(x, 0, z, .36, h, .36, 0x966444, .4);
-  for (let j = 0; j < h; j += .65) box(x, j, z, .41, .13, .41, 0x72503c, .4);
-  for (let i = 0; i < 15; i++) {
-    let a = i * 2.4,
-      r = (i < 9 ? 3.6 : 2.4) * q,
-      u = cos(a) * r,
-      v = sin(a) * r,
-      l = (i < 9 ? 1 : 2.1) * q;
-    let b = [x, h, z],
-      tip = [x + u, h + l - 1.6 * q, z + v],
-      m = [x + u * .48, h + l, z + v * .48];
-    for (let s of [-1, 1]) {
-      let side = [m[0] - s * v * .155, m[1] - .42, m[2] + s * u * .155],
-        c = pick([0x49613b, 0x6a803f, 0x354f37, 0x83954d, 0x506f43]);
-      tri(b, m, side, c);
-      tri(m, tip, side, c, .79);
-      for (let j = 2; j < 7; j++) {
-        let t = j / 8;
-        tri([x + u * t, h + l * sin(PI * t) - t * .55, z + v * t], [x + u * (t + .14), h + l * sin(PI * (t +
-          .14)) - .3, z + v * (t + .14)], [x + u * (t + .24) - s * v * .17, h + l * sin(PI * t) - 1.12,
-          z + v * (t + .24) + s * u * .17
-        ], c, .85)
+  cylinder(x, z, 0, .195, h, 0x886145, 8);
+  for (let j = 0; j < h; j += .55) cylinder(x, z, j, .213, .09, 0x624735, 8);
+  // Arched fronds with paired, tapered leaflets on a curved central rib.
+  for (let i = 0; i < 18; i++) {
+    const a = i * 2.4 + x, u = cos(a), v = sin(a);
+    const tier = i / 17, r = (2.43 + sin(PI * tier) - tier + .24 * sin(a * 7)) * q;
+    const c = pick([0x486136, 0x657934, 0x334f31, 0x79883f, 0x486731]);
+    const point = (t, side = 0, drop = 0) => [x + r*t*u - v*side,
+      h + q * (t * (2.6 + tier * 3.2) - 4.1*t*t - drop), z + r*t*v + u*side];
+    for (let j = 0; j < 8; j++) {
+      const t = j / 8, end = t + .125;
+      const width = (.13 + .43 * sin(PI*t)) * q;
+      for (let sign of [-1, 1]) {
+        const f = (.67 + .39*tier) * (sign > 0 ? 1 : .79);
+        const outer = point(t + .2, sign*width, width * (1.1 + .35*sin(j*9+a)));
+        tri(point(t), point(end+.025), outer, c, f);
+        tri(point(t), outer, point(t+.105,sign*width*.73,width*.84), c, f*.86)
       }
     }
   }
@@ -340,7 +335,7 @@ function cover(x, z, X, Z, type, item) {
       if (!pavement.has(id)) pavement.set(id, {
         streets: [],
         zones: [],
-        shadows: [],
+
         junctions: []
       });
       pavement.get(id)[type].push(item)
@@ -371,44 +366,6 @@ for (const [k, p] of areas) {
   })
 }
 
-// Bake afternoon shadows into the ground texture, once per loaded cell.
-for (const [h, p] of buildings) {
-  let x = Infinity,
-    z = Infinity,
-    X = -Infinity,
-    Z = -Infinity;
-  for (let i = 0; i < p.length; i += 2) {
-    x = min(x, p[i]);
-    X = max(X, p[i]);
-    z = min(z, p[i + 1]);
-    Z = max(Z, p[i + 1])
-  }
-  cover(x, z - h * .28, X + h * .58, Z, 'shadows', [h, p])
-}
-
-function paintShadows(c, tile, detail) {
-  c.fillStyle = '#19273c50';
-  c.beginPath();
-  for (let [h, p] of tile.shadows) {
-    const u = h * .58,
-      v = -h * .28;
-    for (let i = 0; i < p.length; i += 2) {
-      let j = (i + 2) % p.length,
-        x = p[i],
-        z = p[i + 1],
-        X = p[j],
-        Z = p[j + 1];
-      if ((X - x) * v - (Z - z) * u < 0) continue;
-      c.moveTo(x, z);
-      c.lineTo(X, Z);
-      c.lineTo(X + u, Z + v);
-      c.lineTo(x + u, z + v);
-      c.closePath()
-    }
-  }
-  c.fill()
-}
-
 // Single small repeating grain texture shared by all road surfaces.
 const grainBytes = new Uint8Array(256 * 256);
 for (let i = 0; i < grainBytes.length; i++) grainBytes[i] = floor(rand() * 255);
@@ -420,18 +377,24 @@ grain.minFilter = T.LinearMipmapLinearFilter;
 grain.needsUpdate = true;
 
 function roadShader(shader) {
-  shader.uniforms.grain = {
-    value: grain
-  };
-  shader.fragmentShader = 'uniform sampler2D grain;\n' + shader.fragmentShader.replace(
+  shader.uniforms.roadPhoto={value:surfaces.asphalt};
+  shader.uniforms.stonePhoto={value:surfaces.pavers};
+  shader.fragmentShader='uniform sampler2D roadPhoto,stonePhoto;\n'+shader.fragmentShader.replace(
     '#include <map_fragment>', `
     #include <map_fragment>
-    float grit=texture2D(grain,vMapUv*10.).r-.5;
-    float fleck=texture2D(grain,vMapUv*43.).r-.5;
-    diffuseColor.rgb*=1.+.14*grit+.18*fleck;
+    vec3 paint=diffuseColor.rgb;
+    float asphalt=1.-smoothstep(.005,.032,abs(paint.r-paint.b));
+    vec2 uv=vStreetPos.xz;
+    vec3 grit=texture2D(roadPhoto,uv*.14).rgb;
+    float macro=texture2D(roadPhoto,uv*.047).r-.35;
+    vec3 road=clamp(vec3(1.)+(grit-vec3(.355,.352,.332))*2.35+macro*.72,.38,1.96);
+    float tile=texture2D(stonePhoto,uv*.32).r;
+    float pavement=smoothstep(.22,.37,paint.r)*(1.-smoothstep(.60,.78,paint.r));
+    vec3 stone=vec3(1.)+(tile-.50)*4.7;
+    vec3 grain=mix(mix(road*.85,stone,pavement),road,asphalt);
+    diffuseColor.rgb*=max(vec3(.24),grain);
   `)
 }
-
 function surfaceTexture(x, z, detail) {
   let tile = pavement.get(key(x, z));
   const size = tile?.streets.length ? (detail ? (low ? 512 : 960) : 192) : 96;
@@ -515,7 +478,7 @@ function surfaceTexture(x, z, detail) {
       c.arc(a, b, width * .49, 0, 2 * PI);
       c.fill()
     }
-    paintShadows(c, tile, detail)
+
   }
   const tex = new T.CanvasTexture(canvas);
   tex.colorSpace = T.SRGBColorSpace;
@@ -549,13 +512,15 @@ function ground(x, z, detail) {
     map: surfaceTexture(x, z, detail),
     vertexColors: true
   });
-  if (detail && !low) m.onBeforeCompile = roadShader;
+  if (detail) m.onBeforeCompile = roadShader;
+  lightMaterial(m,"ground");
   return new T.Mesh(g, m)
 }
 
 // Open water remains at sea level rather than rising with the street.
 const ocean = new T.Mesh(new T.PlaneGeometry(34000, 34000), new T.ShaderMaterial({
   uniforms: {
+    clouds: { value: surfaces.skyMap },
     grain: {
       value: grain
     }
@@ -565,14 +530,20 @@ const ocean = new T.Mesh(new T.PlaneGeometry(34000, 34000), new T.ShaderMaterial
     void main(){w=(modelMatrix*vec4(position,1.)).xyz;gl_Position=projectionMatrix*viewMatrix*vec4(w,1.);}`,
   fragmentShader: `
     varying vec3 w;
-    uniform sampler2D grain;
+    uniform sampler2D grain, clouds;
     void main(){
       vec3 ray=w-cameraPosition;
       float dist=length(ray);
       vec2 uv=w.xz*vec2(.004,.033);
       float ripple=texture2D(grain,uv).r*.62+texture2D(grain,uv*2.6).r*.38;
-      vec3 blue=mix(vec3(.10,.38,.48),vec3(.36,.59,.70),pow(1.-abs(ray.y/dist),6.));
-      blue+=(ripple-.5)*vec3(.19,.21,.23)+smoothstep(.76,.92,ripple)*.24;
+      float chop=texture2D(grain,uv.yx*vec2(.31,4.)).r-.5;
+      vec3 n=normalize(vec3(chop*.29,1.,(ripple-.5)*.39));
+      vec3 R=reflect(ray/dist,n);
+      vec2 sphere=vec2(atan(R.z,R.x)*.15915494+.5,acos(clamp(R.y,0.,1.))*.63661977);
+      vec3 sky=texture2D(clouds,sphere).rgb;
+      float fresnel=pow(1.-clamp(dot(n,-ray/dist),0.,1.),5.);
+      vec3 blue=mix(vec3(.045,.31,.39),sky*vec3(.69,.85,.96),.09+.58*fresnel);
+      blue+=(ripple-.5)*.14+pow(max(0.,dot(R,normalize(vec3(.82,1.,.48)))),240.);
       gl_FragColor=vec4(mix(blue,vec3(.76,.86,.90),smoothstep(100.,1150.,dist)),1.);
     }`
 }));
@@ -647,6 +618,10 @@ const chunks = new Map();
 let lastChunk, low = false,
   queue = [];
 
+function chunkKey(id, detail) {
+  return id * 3 + (detail ? (low ? 2 : 1) : 0)
+}
+
 function refresh(x, z) {
   let k = key(x, z),
     instant = lastChunk == null || abs(k - lastChunk) > 10001;
@@ -661,11 +636,11 @@ function refresh(x, z) {
         let id = k + i * 10000 + j;
         let distance = max(abs(i), abs(j)),
           detail = distance <= 1,
-          cacheKey = id * 2 + Number(detail);
+          cacheKey = chunkKey(id, detail);
         let m = chunks.get(cacheKey);
         if (m) m.visible = true;
         else {
-          let old = chunks.get(id * 2 + Number(!detail));
+          let old = chunks.get(chunkKey(id, !detail));
           if (old) old.visible = true;
           queue.push({
             id,
@@ -721,42 +696,35 @@ const sky = new T.Mesh(new T.SphereGeometry(2900, 36, 22), new T.ShaderMaterial(
   side: T.BackSide,
   depthWrite: false,
   vertexShader: 'varying vec3 v;void main(){v=position;gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.);}',
-  uniforms: {
-    grain: {
-      value: grain
-    }
-  },
-  fragmentShader: `
+  uniforms:{photo:{value:surfaces.skyMap}},
+  fragmentShader:`
     varying vec3 v;
-    uniform sampler2D grain;
-    float noise(vec2 p){return texture2D(grain,p/256.).r;}
+    uniform sampler2D photo;
     void main(){
       vec3 ray=normalize(v);
-      float y=max(.001,ray.y);
-      vec3 sky=mix(vec3(.86,.92,.95),vec3(.23,.59,.86),pow(clamp(y*1.45,0.,1.),.61));
-      vec2 p=ray.xz/(y+.04)*1.62;
-      float cloud=.54*noise(p)+.25*noise(p*2.35)+.14*noise(p*5.7)+.07*noise(p*12.);
-      float mask=smoothstep(.57,.76,cloud)*smoothstep(.06,.27,y);
-      sky=mix(sky,vec3(.99,.99,.97),mask*.87);
-      float sun=max(0.,dot(ray,normalize(vec3(-.75,.64,.31))));
-      gl_FragColor=vec4(sky+vec3(1.,.87,.69)*pow(sun,12.)*.25,1.);
+      vec2 uv=vec2(atan(ray.z,ray.x)*.15915494+.5,acos(max(ray.y,0.))*.63661977);
+      vec3 sky=texture2D(photo,uv).rgb;
+      gl_FragColor=vec4(mix(vec3(.85,.89,.92),sky,smoothstep(-.02,.16,ray.y)),1.);
     }`
 }));
 sky.renderOrder = -5;
 scene.add(sky);
-for (let j = 0; j < 2; j++) {
+// Staggered ridgelines with a gradual descent to the bay.
+for (let j = 0; j < 3; j++) {
   let prev;
-  for (let i = 0; i <= 200; i++) {
-    let a = i * PI / 100,
-      x = sin(a) * (930 - j * 90),
-      z = -cos(a) * (930 - j * 90),
-      h = 53 + 25 * sin(8 * a) + 18 * cos(15 * a) + rand() * 12;
-    if (a > .77 && a < 2.8) h = 0;
-    if (a > 3.7 && a < 6.1) h *= 2;
-    let p = [x, h - j * 25, z];
-    if (prev && (h > 0 || prev[1] > 0)) quad(prev, p, [x, -20, z], [prev[0], -20, prev[2]], j ? 0x8db4ba :
-      0xa0c0ce, .96 + rand() *
-      .07);
+  for (let i = 0; i <= 1080; i++) {
+    const a = i * PI / 540, r = 950 - 76*j;
+    const x = sin(a)*r, z = -cos(a)*r;
+    const coast = min(1,max(0,(.82-a)*5,(a-2.8)*4));
+    const inland = min(1,max(0,min(a-3.5,6.26-a)*3));
+    const t = a + j*.14;
+    const rough = 6*sin(44*t)+3*cos(93*t)+1.8*sin(201*t)+sin(337*t);
+    const h = coast*(1+inland)*(59+24*sin(8*t)+15*cos(15*t)+rough-j*14);
+    const p = [x,h,z];
+    if (prev && (h > 0 || prev[1] > 0)) {
+      quad(prev,p,[x,-20,z],[prev[0],-20,prev[2]],[0xb1c7d4,0x9bb7c4,0x84a4ac][j],
+        .97+.024*sin(45*t)+.014*cos(89*t))
+    }
     prev = p
   }
 }
@@ -796,12 +764,6 @@ for (let z = -1370; z < -915; z += 19) {
   if (z === -1085 || z === -1066 || z === -1047) continue;
   let x = hit.x;
   palm(x + 6.45, z, 7 + rand() * 3);
-  let a = x + 6.45,
-    b = z;
-  strip(a, b, a - 5, b + 2, .28, .075, 0x504f4d);
-  for (let i = 0; i < 10; i++) strip(a - 5, b + 2, a - 5 + 2 * cos(i * 2.4), b + 2 + sin(i * 2.4), .42,
-    .075, 0x504f4d);
-
 }
 for (let z = -1310; z < -943; z += 15) {
   let x = nearest(-675, z).x - 7.5;
@@ -810,12 +772,6 @@ for (let z = -1310; z < -943; z += 15) {
 }
 for (let z = -1290; z < -934; z += 36) lamp(nearest(-675, z).x - 6.5, z, 1)
 drape();
-for (let i = 0; i < 200; i++) {
-  let x = -627 + rand() * 480,
-    z = -1240 - rand() * 820;
-  strip(x, z, x + rand() * 6, z, .14, .063, pick([0x699eab, 0x4c879e, 0x8db3bd]))
-}
-
 function boat(x, z, s) {
   box(x, .04, z, 4 * s, 1.45 * s, 12 * s, 0xf5f6ef);
   box(x, 1.46 * s, z, 3.3 * s, 1.4 * s, 5 * s, 0xeef4ef);

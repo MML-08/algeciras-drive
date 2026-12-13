@@ -1,0 +1,15 @@
+"""Pack original CC0 Poly Haven textures for offline file:// use."""
+import requests,base64,json,hashlib
+from concurrent.futures import ThreadPoolExecutor
+from pathlib import Path
+names=['asphalt_02','rectangular_paving','kloofendal_48d_partly_cloudy_puresky']
+def fetch(name):
+    files=requests.get('https://api.polyhaven.com/files/'+name,timeout=25).json()
+    item=files['hdri']['2k']['hdr'] if 'hdri' in files else files['Diffuse']['1k']['jpg']
+    data=requests.get(item['url'],timeout=90).content
+    print(name,len(data),data[:72],flush=True)
+    assert hashlib.md5(data).hexdigest()==item['md5']
+    return base64.b64encode(data).decode()
+with ThreadPoolExecutor(3) as pool:
+    assets=list(pool.map(fetch,names))
+Path('surfaces.js').write_text('// Poly Haven CC0. Sources in textures.py\nconst photoAssets='+json.dumps(assets)+';\n')

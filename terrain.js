@@ -31,8 +31,9 @@ async function boot() {
   for (let i = 0; i < elevations.length; i += gridWidth) {
     for (let j = i + 1; j < i + gridWidth; j++) elevations[j] += elevations[j - 1]
   }
+  surfaces=await loadSurfaces();
   for (const src of ['world.js', 'facades.js', 'landmarks.js', 'boundary.js', 'roam.js', 'streets.js',
-      'game.js'
+      'daylight.js','coupe.js','game.js'
     ]) await new Promise((resolve, reject) => {
     const script = document.createElement('script');
     script.src = src;

@@ -8,7 +8,7 @@ Open **index.html** in a desktop browser with WebGL enabled. The game requires a
 - Space for the handbrake. R centers the car on the nearest street.
 - Q/E or drag to look around. C cycles through three camera positions.
 - M opens the city map with 13 fast-travel stops. Scroll over the map to zoom and click inside the outline for free placement. Hover for distance and elevation. Right-click the minimap to teleport nearby without opening the full map. V toggles sound.
-- Esc pauses and lets you cycle between Auto, Low and High graphics. Low caps the rendering width at 960 pixels and reduces the scenery radius.
+- Esc pauses and lets you cycle between Auto, Low and High graphics. Low caps the rendering width at 960 pixels and reduces the scenery radius. It uses a smaller shadow map and sky reflections on the car. High also captures the nearby buildings and scenery in the bodywork and windows.
 
 You can leave the streets and drive over beaches, squares, parks and hillsides. The map selects the nearest clear patch when a click falls inside a building. The coastline, municipal boundary, buildings and parked vehicles have collision geometry. Small decorative features such as plants and street furniture are passable.
 
@@ -35,6 +35,12 @@ The offline height field is derived from the [Instituto Geográfico Nacional dig
 The street display shows metres above sea level and an approximate longitudinal grade over 14 m. A positive percentage means uphill in the direction the car faces. Elevation affects acceleration, body attitude and the chase camera. The model uses a single surface for bridges, underpasses and junctions. Exact road engineering profiles, cliff edges and elevations under buildings may differ from reality.
 
 Palette and avenue references include [a Street View capture published by 20minutos](https://imagenes.20minutos.es/files/image_1920_1080/uploads/imagenes/2023/05/27/av-virgen-del-carmen-1.png), [another published by La Voz del Sur](https://www.lavozdelsur.es/actualidad/sociedad/tragedia-en-algeciras-muere-caer-por-hueco-ascensor_296214_102.html) and [local photography of Avenida Virgen del Carmen](https://www.horasur.com/media/horasur/images/2021/12/30/2021123021222989764.jpg). No Google image files are used by the game.
+
+## Photographic materials
+
+The offline pack uses [Asphalt 02](https://polyhaven.com/a/asphalt_02), [Rectangular Paving](https://polyhaven.com/a/rectangular_paving) and [Kloofendal 48d Partly Cloudy PureSky](https://polyhaven.com/a/kloofendal_48d_partly_cloudy_puresky) from Poly Haven under CC0. These provide surface detail and lighting references. The sky photograph is generic. The promenade also draws on [municipal photography of Juan Perez Arriete](https://www.algeciras.es/es/detalle-de-noticia/El-Ayuntamiento-renovara-los-maceteros-de-la-avenida-Juan-Perez-Arriete/).
+
+Run `python textures.py` with requests installed to rebuild surfaces.js from the Poly Haven API. The game loads the bundled images locally and needs no API access.
 
 ## Development
 
