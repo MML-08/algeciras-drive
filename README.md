@@ -38,6 +38,10 @@ The street display shows metres above sea level and an approximate longitudinal 
 
 Palette and avenue references include [a Street View capture published by 20minutos](https://imagenes.20minutos.es/files/image_1920_1080/uploads/imagenes/2023/05/27/av-virgen-del-carmen-1.png), [another published by La Voz del Sur](https://www.lavozdelsur.es/actualidad/sociedad/tragedia-en-algeciras-muere-caer-por-hueco-ascensor_296214_102.html) and [local photography of Avenida Virgen del Carmen](https://www.horasur.com/media/horasur/images/2021/12/30/2021123021222989764.jpg). No Google image files are used by the game.
 
+## Avenida Juan Pérez Arriete
+
+The starting section uses the [municipal photo of the median](https://www.algeciras.es/es/detalle-de-noticia/El-Ayuntamiento-renovara-los-maceteros-de-la-avenida-Juan-Perez-Arriete/), [a view of the shopping centre](https://www.verpueblos.com/andalucia/cadiz/algeciras/foto/1690531/) and [photography of Los Ladrillos](https://www.europasur.es/algeciras/Algeciras-Puerto-proyectan-zona-nautica-playa-Ladrillos_0_1338466478.html) as visual references. The facade, advertising, parking layout, hedge and median are artistic interpretations. Road wear, arrows, signs and parking models are illustrative and do not describe current traffic rules.
+
 ## Photographic materials
 
 The offline pack uses [Asphalt 02](https://polyhaven.com/a/asphalt_02), [Rectangular Paving](https://polyhaven.com/a/rectangular_paving) and [Kloofendal 48d Partly Cloudy PureSky](https://polyhaven.com/a/kloofendal_48d_partly_cloudy_puresky) from Poly Haven under CC0. These provide surface detail and lighting references. The sky photograph is generic. The promenade also draws on [municipal photography of Juan Perez Arriete](https://www.algeciras.es/es/detalle-de-noticia/El-Ayuntamiento-renovara-los-maceteros-de-la-avenida-Juan-Perez-Arriete/).

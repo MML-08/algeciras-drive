@@ -33,7 +33,7 @@ async function boot() {
   }
   surfaces=await loadSurfaces();
   for (const src of ['world.js', 'vegetation.js', 'facades.js', 'landmarks.js', 'boundary.js', 'roam.js', 'streets.js',
-      'daylight.js','coupe.js','game.js'
+      'daylight.js','parking.js','coupe.js','game.js'
     ]) await new Promise((resolve, reject) => {
     const script = document.createElement('script');
     const embedded = document.getElementById('bundle-' + src);

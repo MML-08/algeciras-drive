@@ -151,6 +151,24 @@ function makeFronts() {
         c.fillStyle = 'white';
         c.fillText(3 + i * 2, 211, 83)
       }
+    } else if (id === 55) {
+      // A framed coastal campaign on the central shopping centre facade.
+      paint(0,0,256,256,'#e6decb');
+      paint(8,8,240,240,'#88bdcc');
+      paint(8,120,240,98,'#167889');
+      for(let j=0;j<90;j++)paint(8+rand()*200,120+rand()*91,38,1,'#e6ffff66');
+      c.fillStyle='#ffdc8c';
+      c.beginPath();c.arc(170,88,31,0,PI*2);c.fill();
+      c.fillStyle='#fffcf4';c.textAlign='center';c.font='bold 30px Georgia';
+      c.fillText('VERANO',128,44);
+      c.font='18px Georgia';c.fillText('EN LA BAHÍA',128,236)
+    } else if (id === 57) {
+      paint(0,0,256,256,'#e4e3de');
+      c.scale(1,4.4);
+      c.fillStyle='#277758';c.font='bold 11px Arial';c.fillText('CENTRO COMERCIAL',9,15);
+      c.font='bold 24px Arial';
+      c.fillStyle='#647584';c.fillText('BAHÍA DE ALGECIRAS',10,45,238);
+      c.fillStyle='#17539a';c.fillText('BAHÍA DE ALGECIRAS',8,43,238)
     } else if (row === 6) {
       paint(0, 0, 256, 256, '#e5e4dc');
       for (let y = 0; y < 256; y += 42) line(0, y, 256, y, '#aaa99f', 2);
@@ -162,8 +180,8 @@ function makeFronts() {
       }
     } else if (id === 61) {
       const pane = c.createLinearGradient(0, 0, 0, 256);
-      pane.addColorStop(0, '#527989');
-      pane.addColorStop(1, '#214255');
+      pane.addColorStop(0, '#83bdd2');
+      pane.addColorStop(1, '#376781');
       paint(0, 0, 256, 256, pane);
       for (let x = 0; x < 256; x += 64) paint(x, 0, 3, 256, '#99aeb0');
       for (let y = 0; y < 256; y += 128) paint(0, y, 256, 3, '#91a7ab')
@@ -266,6 +284,11 @@ function makeFronts() {
       if(cell>=65.){
         vec3 fabric=cell==65.?vec3(.127,.249,.179):vec3(.45,.24,.093);
         base=mix(fabric,vec3(.86,.8,.67),step(.5,fract(p.x*13.)));
+      }else if(cell==61. && fract(p.x*4.)>.045 && fract(p.y*2.)>.025){
+        vec3 R=reflect(viewDir,normal);
+        vec2 uvSky=vec2(atan(R.z,R.x)*.15915494+.5,acos(clamp(R.y,0.,1.))*.63661977);
+        vec3 sky=texture2D(streetSky,uvSky).rgb;
+        base=mix(base,sky*sky*vec3(.59,.87,1.),.29+.14*sin(floor(vMapUv.x*4.)*31.));
       }else if(cell>=48. && cell<54. && p.y>.09 && p.y<.8 &&
                abs(p.y-.533)>.012 && fract(p.x*4.)>.08){
         float pane=fract(dot(floor(vMapUv*vec2(4.,1.)),vec2(.38197,.458)));
@@ -364,6 +387,9 @@ function flushFronts(parent) {
 function building(h, p, detail, style) {
   if ((p[0] === -800.9 && p[1] === 298.9) || (p[0] === -719.3 && p[1] === -198.7)) return;
   if (p[0] === -388.3 && p[1] === 382.9) return;
+  // The mall model includes the side galleries and the entrance pavilion.
+  if ((p[0]===-721 && p[1]===-1029.6) || (p[0]===-723.7 && p[1]===-965.4) ||
+      (p[0]===-690.2 && p[1]===-985.1)) return;
   const terminal = p[0] === 2.8 && p[1] === -69.1;
   if (terminal) h = 12.8;
   const industrial = style === 3,

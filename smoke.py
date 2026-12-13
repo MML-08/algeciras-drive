@@ -20,6 +20,21 @@ with TemporaryDirectory() as isolated, sync_playwright() as pw:
                 if r.url != target.as_uri() and not r.url.startswith(("data:", "blob:")) else None)
     page.goto(target.as_uri())
     page.wait_for_function("typeof renderer !== 'undefined' && renderer.info.render.frame > 0")
+    # Check the three shared vehicle models and their street-level placement.
+    assert page.evaluate("""() => {
+        const models=new Set();
+        for(const chunk of chunks.values()) for(const vehicle of chunk.children){
+            if(!vehicle.isInstancedMesh) continue;
+            const matrix=new THREE.Matrix4();
+            for(let i=0;i<vehicle.count;i++){
+                vehicle.getMatrixAt(i,matrix);
+                const [x,y,z]=matrix.elements.slice(12,15);
+                if(Math.abs(y-elevation(x,z))>.04) return false;
+            }
+            models.add(vehicle.geometry);
+        }
+        return models.size>=3 && near.s.name.includes('Arriete')
+    }""")
     page.keyboard.press("Escape")
     page.click("#quality")
     page.click("#resume")

@@ -487,7 +487,7 @@ const places = [
   ['El Rinconcillo', -222, -3525, 1.97],
   ['Nuevo Mirador', -2350, -3610, .11],
   ['Las Palomas', -1827, -940, -.12],
-  ['Paseo Juan Pérez Arriate', -660, -1050],
+  ['Avenida Juan Pérez Arriete', -660, -1050],
   ['Parque María Cristina', -738, -400, -.08],
   ['Plaza Alta', -626, -151, 2.85, 4.2],
   ['Playa de Getares', -440, 3635, 1.33],

@@ -13,6 +13,9 @@ const $ = id => document.getElementById(id),
     floor
   } = Math;
 const [roads, buildings, areas, sea] = CITY;
+// The local street extract misspells the avenue name.
+for (const road of roads)
+  if (road[0] === 'Paseo Juan Pérez Arriate') road[0] = 'Avenida Juan Pérez Arriete';
 const renderer = new T.WebGLRenderer({
   canvas: $('game'),
   antialias: true,
@@ -164,6 +167,13 @@ function road(s) {
     name
   } = s, dx = (X - x) / d, dz = (Z - z) / d;
   if (Z < z && z < -900 && z > -1405) {
+    const midX = (x+X)/2 - dz*7.45, midZ = (z+Z)/2 + dx*7.45;
+    box(midX,0,midZ,.51,.73,d+.05,0xb6aea1,atan2(-dx,dz));
+    box(midX,.73,midZ,.61,.12,d+.06,0xd7d1c6,atan2(-dx,dz));
+    for(let i=0;i<d;i+=1.17){
+      const X=x+dx*i-dz*5.36, Z=z+dz*i+dx*5.36;
+      shrub(X,.03,Z,.87,.94,true)
+    }
     for (let i = 0; i < d; i += 4) {
       let u = x + dx * i - dz * 7.7,
         v = z + dz * i + dx * 7.7;
@@ -206,7 +216,7 @@ for (let [name, w, p] of roads)
       if (!index.has(k)) index.set(k, []);
       index.get(k).push(s)
     }
-    if (name !== 'Paseo Juan Pérez Arriate') continue;
+    if (name !== 'Avenida Juan Pérez Arriete') continue;
     let parts = Math.ceil(d / 6);
     for (let j = 0; j < parts; j++) {
       let a = j / parts,
@@ -366,6 +376,13 @@ function roadShader(shader) {
     float pavement=smoothstep(.22,.37,paint.r)*(1.-smoothstep(.60,.78,paint.r));
     vec3 stone=vec3(1.)+(tile-.50)*4.7;
     vec3 grain=mix(mix(road*.85,stone,pavement),road,asphalt);
+    // Fine aggregate over a second, rotated layer of worn asphalt.
+    if(asphalt>.55 || paint.r>.72){
+      vec2 diagonal=mat2(.8,.6,-.6,.8)*uv;
+      float fine=texture2D(roadPhoto,diagonal*.47).g;
+      grain=grain*.9+vec3(.11+(fine-.36)*1.12);
+      if(paint.r>.72) grain*=.92+.08*smoothstep(.18,.48,fine);
+    }
     if(paint.g>paint.b+.075 && paint.r<paint.g+.032){
       float grass=texture2D(grassPhoto,uv*.27).g;
       float patches=texture2D(grassPhoto,uv*.032).r;
@@ -433,20 +450,22 @@ function surfaceTexture(x, z, detail) {
     }
     for (let [extra, color] of [
         [3.8, '#c7af97'],
-        [.46, '#e1d7c5'],
-        [0, '#737373']
+        [.56, '#c6bda8'],
+        [.16, '#454545'],
+        [0, '#656565']
       ]) {
       for (let s of tile.streets) line(s, (s.w === 10 ? 7.5 : s.w) + extra, color)
     }
     c.lineCap = 'butt';
+    if (detail) for (const s of tile.streets) roadWear(c,s,line);
     for (let s of tile.streets)
       if (s.w >= 9) {
-        for (let side of [-1, 1]) line(s, .18, '#efe9d9', side * ((s.w === 10 ? 7.5 : s.w) / 2 - .35));
+        for (let side of [-1, 1]) line(s, .135, '#e7e5df', side * ((s.w === 10 ? 7.5 : s.w) / 2 - .35));
         c.setLineDash([3.25, 4]);
-        line(s, .21, '#f8f2e5');
+        line(s, .16, '#eeede7');
         c.setLineDash([])
       }
-    c.fillStyle = '#737373';
+    c.fillStyle = '#656565';
     for (let {
         a,
         b,
@@ -653,6 +672,7 @@ function refresh(x, z) {
     let m = mesh();
     m.add(ground(gx, gz, detail));
     flushFronts(m);
+    parkCell(m,id,detail);
     chunks.set(cacheKey, m);
     scene.add(m);
     if (!instant && performance.now() > deadline) break
@@ -666,7 +686,10 @@ function refresh(x, z) {
         patch.geometry.dispose();
         patch.material.map.dispose();
         patch.material.dispose();
-        m.children[1]?.geometry.dispose();
+        for (const child of m.children.slice(1)) {
+          if (child.isInstancedMesh) child.dispose();
+          else child.geometry.dispose()
+        }
         chunks.delete(id)
       }
 }
@@ -848,7 +871,7 @@ for (const s of segments) {
   }
 }
 for (let s of segments) {
-  if (s.d < 34 || s.w < 9 || s.name === 'Paseo Juan Pérez Arriate') continue;
+  if (s.d < 34 || s.w < 9 || s.name === 'Avenida Juan Pérez Arriete') continue;
   let u = (s.X - s.x) / s.d,
     v = (s.Z - s.z) / s.d;
   for (let j = 16; j < s.d; j += 32) {
@@ -889,15 +912,15 @@ function signBoard(x, z, dir, lines) {
   let m = new T.Mesh(new T.PlaneGeometry(5.4, 1.8), new T.MeshBasicMaterial({
     map: texture
   }));
-  m.position.set(x, elevation(x, z) + 3.8, z);
+  m.position.set(x, elevation(x, z) + 4.65, z);
   m.rotation.y = dir;
   scene.add(m);
   const start = pos.length;
-  for (let i of [-1, 1]) box(x + i * 1.72 * cos(dir), 0, z - i * 1.72 * sin(dir) - .1, .11, 3.6, .11,
+  for (let i of [-1, 1]) box(x + i * 1.72 * cos(dir), 0, z - i * 1.72 * sin(dir) - .1, .11, 4.55, .11,
     0x758289);
-  box(x, 2.9, z - .08, 5.44, 1.82, .08, 0xadb4b5, -dir);
+  box(x, 3.75, z - .08, 5.44, 1.82, .08, 0xadb4b5, -dir);
   for (let i = start + 1; i < pos.length; i += 3) pos[i] += elevation(x, z)
 }
-signBoard(-650.4, -1080, -.06, ['↑  El Rinconcillo', '←  Centro']);
-signBoard(-639.3, -1247, -.06, ['↑  El Rinconcillo', '←  A-7']);
+signBoard(-653.55, -1080, -.06, ['↑  El Rinconcillo', '←  Centro']);
+signBoard(-642.8, -1247, -.06, ['↑  El Rinconcillo', '←  A-7']);
 scene.add(mesh());
