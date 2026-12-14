@@ -214,59 +214,6 @@ function panel(x, y, z, w, h, id, cols = 1, rows = 1) {
   front([x - w / 2, y, z], [x + w / 2, y, z], [x + w / 2, y + h, z], [x - w / 2, y + h, z], id, cols, rows,
     1)
 }
-add(-754, -999, () => localFrame(-754, -999, -1.55, () => {
-  // The mall's glazed bays flank a taller ceramic-clad entrance block.
-  box(0, 0, -5, 96, 21, 49, 0xe8e8e4);
-  box(0, 19, -6, 89, 3, 44, 0x697074);
-  for (let side of [-1, 1]) {
-    const x = side * 26;
-    box(x, 0, 20, 23, 19, 10, 0x52788a);
-    panel(x, .5, 25.1, 23, 18.3, 61, 5, 4);
-    box(side * 42, 0, 4, 13, 19, 27, ivory);
-    panel(side * 42, 0, 19.65, 12, 19, 54, 4, 6);
-    panel(side * 42, 14, 19.75, 12, 2.4, 61, 4);
-    for (let i = 0; i < 5; i++) {
-      box(side * 14, 3 + i * 3.65, 24, 3.8, .21, 7.3, 0xe2e1d6);
-      box(side * 35, 3 + i * 3.65, 22, 4, .21, 6, 0xe2e1d6)
-    }
-  }
-  box(0, 0, 26, 26, 26, 11, ivory);
-  panel(0, 0, 31.54, 26, 26, 54, 8, 7);
-  panel(-1.5, 21, 31.62, 20, 4.2, 57);
-  panel(7.7, 5, 31.6, 1.94, 15.9, 61, 1, 4);
-  box(-2.3,9.3,31.62,7.88,10.96,.21,0x596573);
-  panel(-2.3,9.47,31.75,7.57,10.64,55);
-  for (const side of [-1,1]) {
-    const x=side*26;
-    box(x,0,28.6,26,6.65,7,0xb7b6af);
-    box(x,6.6,28.6,26,.36,7.4,ivory);
-    panel(x,.1,32.16,25.9,6.4,54,8,2);
-    for(let i=-2;i<=2;i++){
-      const X=x+i*4.44;
-      box(X,1.08,32.2,3.54,4.03,.22,0x6a6e71);
-      panel(X,1.21,32.34,3.26,3.77,i%2?55:61);
-      box(X,7,32.04,.086,1.04,.082,0x5e6267)
-    }
-    for(const y of [7.28,7.96])box(x,y,32.04,26,.073,.092,0x565e65)
-  }
-  panel(0, 0, 31.65, 21, 4.7, 61, 6);
-  box(0, 4.82, 34, 32, .52, 6, 0xeae5d8);
-  for (let x = -15; x <= 15; x += 5) cylinder(x, 36, 0, .24, 4.84, 0xebe4d6, 8);
-  for (let i = -2; i <= 2; i++) {
-    box(i * 6, 0, 41, 5, .79, 2, 0xa78765);
-    for(let j=-2;j<=2;j++) shrub(i*6+j,.72,41,1.07,1.12,true)
-  }
-}));
-// Glazed access pavilion opposite the shopping centre.
-add(-696,-996,()=>localFrame(-696,-996,-1.51,()=>{
-  box(0,0,0,20,3.76,12.4,0x727d84);
-  for(const s of [-1,1]){
-    panel(0,.15,s*6.23,19.94,3.35,61,5);
-    for(let i=-9;i<=9;i+=3)box(i,0,s*6.26,.17,3.68,.22,0x525b60);
-    quad([10*s,.17,-6],[10*s,.17,6],[10*s,3.5,6],[10*s,3.5,-6],0x477080)
-  }
-  box(0,3.64,0,21,.36,13.2,0xd7d8d1)
-}));
 // The passenger entrance faces southwest across the express parking lane.
 add(-23, 1, () => localFrame(-23, 1, .93, () => {
   box(0, 0, -4, 33, 12.4, 7.8, 0xd4d8d5);

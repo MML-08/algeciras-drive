@@ -283,7 +283,9 @@ function gps(big = false) {
         9: [410, 120],
         10: [-70, 680],
         11: [-800, -400],
-        12: [-870, 420]
+        12: [-870, 420],
+        13: [0,-540],
+        14: [880,-530]
       };
       if (offsets[i] && ratio > .44) {
         c.strokeStyle = '#f9c14c';
@@ -345,7 +347,8 @@ function hud() {
   $('gear').textContent = km ? (speed < 0 ? 'R' : 'D') : 'N';
   const roadName = near && near.dist < near.s.w / 2 + 1.5 ? near.s.name : '';
   const landmark = places.find(([, X, Z]) => hypot(X - x, Z - z) < 90);
-  $('street').textContent = roadName || landmark?.[0] || (near && near.dist < 6 ? 'Algeciras' :
+  const waterfront = x > -490 && x < -305 && z < -110 && z > -830;
+  $('street').textContent = roadName || (waterfront ? 'Llano Amarillo' : landmark?.[0]) || (near && near.dist < 6 ? 'Algeciras' :
     'Campo a través');
   let g = $('gauge').getContext('2d');
   g.clearRect(0, 0, 400, 400);
@@ -495,8 +498,10 @@ const places = [
   ['Mercado Torroja', -474, 80, 2.65, 3.82],
   ['Estación Marítima', -94, 37, 4.1, 1.08],
   ['Kursaal', -353, 377, -1.49, -1.71],
-  ['Bahía de Algeciras', -662, -1032, .06, -1.95],
-  ['Teatro Florida', -785, 287, 4.8, 3.98]
+  ['El Corte Inglés', -661, -1026, .06, -1.94],
+  ['Teatro Florida', -785, 287, 4.8, 3.98],
+  ['Virgen del Carmen', -508, -258.7, .06],
+  ['Llano Amarillo', -391, -397, .14]
 ];
 places.forEach(([n, X, Z, a, look], i) => {
   let b = document.createElement('button');

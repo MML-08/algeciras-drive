@@ -9,7 +9,7 @@ For development, **index.html** runs the same game from the separate source file
 - W/S or ↑/↓ to accelerate, brake and reverse. A/D or ←/→ to steer.
 - Space for the handbrake. R centers the car on the nearest street.
 - Q/E or drag to look around. C cycles through three camera positions.
-- M opens the city map with 13 fast-travel stops. Scroll over the map to zoom and click inside the outline for free placement. Hover for distance and elevation. Right-click the minimap to teleport nearby without opening the full map. V toggles sound.
+- M opens the city map with 15 fast-travel stops. Scroll over the map to zoom and click inside the outline for free placement. Hover for distance and elevation. Right-click the minimap to teleport nearby without opening the full map. V toggles sound.
 - Esc pauses and lets you cycle between Auto, Low and High graphics. Low caps the rendering width at 960 pixels and reduces the scenery radius. It uses a smaller shadow map and sky reflections on the car. High also captures the nearby buildings and scenery in the bodywork and windows.
 
 You can leave the streets and drive over beaches, squares, parks and hillsides. The map selects the nearest clear patch when a click falls inside a building. The coastline, municipal boundary, buildings and parked vehicles have collision geometry. Small decorative features such as plants and street furniture are passable.
@@ -41,6 +41,14 @@ Palette and avenue references include [a Street View capture published by 20minu
 ## Avenida Juan Pérez Arriete
 
 The starting section uses the [municipal photo of the median](https://www.algeciras.es/es/detalle-de-noticia/El-Ayuntamiento-renovara-los-maceteros-de-la-avenida-Juan-Perez-Arriete/), [a view of the shopping centre](https://www.verpueblos.com/andalucia/cadiz/algeciras/foto/1690531/) and [photography of Los Ladrillos](https://www.europasur.es/algeciras/Algeciras-Puerto-proyectan-zona-nautica-playa-Ladrillos_0_1338466478.html) as visual references. The facade, advertising, parking layout, hedge and median are artistic interpretations. Road wear, arrows, signs and parking models are illustrative and do not describe current traffic rules.
+
+The January 2025 Street View reference supplied for El Corte Inglés informed the display windows, taxi rank and clear pavement. The terrace and signs also draw on [the view across the water](https://www.europasur.es/algeciras/corte-ingles-cancer-mama_0_1508849720.html). The frontage has no parking bays or parked vehicle collisions.
+
+## Virgen del Carmen and Llano Amarillo
+
+The median uses [photographs of the avenue](https://www.horasur.com/articulo/algeciras/sencillo-acto-quedan-inauguradas-nuevas-medianas-avenida-virgen-carmen/20190829185221041443.html). The promenade references [the northern section](https://www.europasur.es/algeciras/remodelacion-zona-norte-llano-amarillo-inaugura-lunes_0_2002512798.html) and [UCA-SEA](https://www.metalocus.es/es/noticias/primera-fase-del-conjunto-edificatorio-de-llano-amarillo-centro-de-innovacion-uca-sea-por-estudio-carbajal). Layouts are approximate. The promenade is shifted about 10 metres inland to follow the edge of the height field. Use the Virgen del Carmen and Llano Amarillo map stops to visit.
+
+The central route was reviewed in Google Street View at [El Corte Inglés](https://www.google.com/maps/@?api=1&map_action=pano&viewpoint=36.13924,-5.44738&heading=248&pitch=6&fov=90), [Glorieta Ave María](https://www.google.com/maps/@?api=1&map_action=pano&viewpoint=36.13766,-5.44738&heading=300&pitch=0&fov=90), [the waterfront cycle track](https://www.google.com/maps/@?api=1&map_action=pano&viewpoint=36.13734,-5.44664&heading=340&pitch=0&fov=90), [the roundabout on Virgen del Carmen](https://www.google.com/maps/@?api=1&map_action=pano&viewpoint=36.13418,-5.44553&heading=346&pitch=0&fov=90) and [the angled parking by the Llano](https://www.google.com/maps/@?api=1&map_action=pano&viewpoint=36.13319,-5.44560&heading=5&pitch=0&fov=90). The game contains original geometry and artwork. No panorama files or Google Maps services are used at runtime.
 
 ## Photographic materials
 

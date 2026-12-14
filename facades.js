@@ -152,16 +152,11 @@ function makeFronts() {
         c.fillText(3 + i * 2, 211, 83)
       }
     } else if (id === 55) {
-      // A framed coastal campaign on the central shopping centre facade.
-      paint(0,0,256,256,'#e6decb');
-      paint(8,8,240,240,'#88bdcc');
-      paint(8,120,240,98,'#167889');
-      for(let j=0;j<90;j++)paint(8+rand()*200,120+rand()*91,38,1,'#e6ffff66');
-      c.fillStyle='#ffdc8c';
-      c.beginPath();c.arc(170,88,31,0,PI*2);c.fill();
-      c.fillStyle='#fffcf4';c.textAlign='center';c.font='bold 30px Georgia';
-      c.fillText('VERANO',128,44);
-      c.font='18px Georgia';c.fillText('EN LA BAHÍA',128,236)
+      paint(0,0,256,256,'#ba1830');
+      c.fillStyle='#fffbef';c.font='bold 11px Arial';c.fillText('EL CORTE INGLÉS',12,17);
+      c.font='bold 27px Arial';c.fillText('Las',14,113);
+      c.font='bold 70px Arial';c.fillText('rebajas',11,167,233);
+      c.font='italic 16px Georgia';c.fillText('El Corte Inglés',122,237)
     } else if (id === 57) {
       paint(0,0,256,256,'#e4e3de');
       c.scale(1,4.4);
@@ -390,6 +385,7 @@ function building(h, p, detail, style) {
   // The mall model includes the side galleries and the entrance pavilion.
   if ((p[0]===-721 && p[1]===-1029.6) || (p[0]===-723.7 && p[1]===-965.4) ||
       (p[0]===-690.2 && p[1]===-985.1)) return;
+  if (p[0]===-423.9 && p[1]===-781.6) return;
   const terminal = p[0] === 2.8 && p[1] === -69.1;
   if (terminal) h = 12.8;
   const industrial = style === 3,
@@ -397,7 +393,10 @@ function building(h, p, detail, style) {
     old = style === 1;
   const floors = max(1, Math.round((h - .6) / 3.05));
   const bay = industrial ? 5 : old ? 3.1 : 3.45;
-  const color = floor(rand() * 8);
+  const blueCorner=p[0]===-531.7 && p[1]===-487.8;
+  const redTowers=(p[0]===-579.4 && p[1]===-664.6) || (p[0]===-568.2 && p[1]===-627);
+  const avenueBlock = p[0]<-520 && p[0]>-557 && p[1]<-235 && p[1]>-465 && h>25;
+  const color = blueCorner ? 4 : redTowers ? 3 : avenueBlock ? (p[1]<-385?3:p[1]<-351?4:p[1]<-302?5:1) : floor(rand()*8);
   const lightWall = pick([0xd5c6b3, 0xe7d8c3, 0xe1cfb9, 0xcdbca9]);
   const roof = industrial ? 0xb5b7b1 : pick([0xc48968, 0xb86a4c, 0xd4c5b5, 0xd7bda0]);
   const level = elevation(p[0], p[1]);
@@ -423,7 +422,7 @@ function building(h, p, detail, style) {
     const band = (y, H, k, r = 0) => quad(pt(0, y, r), pt(d, y, r), pt(d, y + H, r), pt(0, y + H, r), k,
       light);
     const cols = max(1, Math.round(d / bay));
-    const balcony = !industrial && !retail && floors > 2 && (i % 4 === 0 || floors > 5);
+    const balcony = !industrial && (!retail || avenueBlock) && floors > 2 && (i % 4 === 0 || floors > 5);
     const commercial = retail || (!industrial && floors >= 4 && d > 5 && abs(x + 700) < 1050 && abs(z) <
       1700);
     if (d < 2.1) {
@@ -453,7 +452,7 @@ function building(h, p, detail, style) {
       front(pt(a, sill), pt(b, sill), pt(b, lintel), pt(a, lintel), id, cols / bays, 1, light, n > 0);
       if (lintel < bottom) {
         const rows = extraRows;
-        front(pt(a, lintel), pt(b, lintel), pt(b, bottom), pt(a, bottom), 48, cols / bays, rows, light, n >
+        front(pt(a, lintel), pt(b, lintel), pt(b, bottom), pt(a, bottom), avenueBlock ? color : 48, cols / bays, rows, light, n >
           0)
       }
       if (detail && !low && !industrial && !terminal) {
@@ -472,7 +471,7 @@ function building(h, p, detail, style) {
       quad(pt(a, Y - .27, .82), pt(b, Y - .27, .82), pt(b, Y - .39, .82), pt(a, Y - .39, .82), awning)
     }
     if (floors > 1 && !industrial) {
-      const cell = terminal ? 49 : retail ? 48 + color % 6 : old ? 40 + color : (balcony ? 8 : 0) + color;
+      const cell = terminal ? 49 : retail && !avenueBlock ? 48 + color % 6 : old ? 40 + color : (balcony ? 8 : 0) + color;
       front(pt(0, bottom), pt(d, bottom), pt(d, h - .15), pt(0, h - .15), cell, cols, floors - 1, light, n >
         0)
     }
@@ -486,12 +485,13 @@ function building(h, p, detail, style) {
     if (balcony && !old && d > 3.2) {
       const step = (h - .15 - bottom) / (floors - 1);
       const width = d / cols;
-      const trim = [0xeee8dc, 0x806454, 0xe4ddc9, 0xf6f1e4, 0xdedacc, 0xdfd5c6, 0xc0ad90, 0xe5e4d9][color];
+      const trim = blueCorner ? 0x375d9a : redTowers ? 0xad5a3f : [0xeee8dc, 0x806454, 0xe4ddc9, 0xf6f1e4, 0xdedacc, 0xdfd5c6, 0xc0ad90, 0xe5e4d9][color];
       const depth = min(1.07, width * .29);
       for (let j = 1; j < floors; j++) {
         const y = bottom + (j - 1) * step + step * .087;
         const top = y + .17;
-        band(y, .17, trim, depth);
+        band(y, blueCorner ? .71 : redTowers ? .46 : .17, trim, depth);
+        if(blueCorner && j===1)band(y,1.56,0x3665af,depth+.02);
         for (const Y of [y, top])
           quad(pt(0, Y), pt(d, Y), pt(d, Y, depth), pt(0, Y, depth), 0xd8cebc);
         front(pt(0, top, depth), pt(d, top, depth), pt(d, top + .93, depth), pt(0, top + .93, depth),

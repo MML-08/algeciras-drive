@@ -393,7 +393,8 @@ function roadShader(shader) {
 }
 function surfaceTexture(x, z, detail) {
   let tile = pavement.get(key(x, z));
-  const size = tile?.streets.length ? (detail ? (low ? 512 : 960) : 192) : 96;
+  const promenade = x >= -600 && x <= -300 && z >= -840 && z < -120;
+  const size = tile?.streets.length || promenade ? (detail ? (low ? 512 : 960) : 192) : 96;
   const canvas = document.createElement('canvas');
   canvas.width = canvas.height = size + 4;
   const c = canvas.getContext('2d', {
@@ -456,11 +457,17 @@ function surfaceTexture(x, z, detail) {
       ]) {
       for (let s of tile.streets) line(s, (s.w === 10 ? 7.5 : s.w) + extra, color)
     }
+    markAvenueBays(c,x,z);
     c.lineCap = 'butt';
     if (detail) for (const s of tile.streets) roadWear(c,s,line);
     for (let s of tile.streets)
       if (s.w >= 9) {
-        for (let side of [-1, 1]) line(s, .135, '#e7e5df', side * ((s.w === 10 ? 7.5 : s.w) / 2 - .35));
+        for (const side of [-1,1]) {
+          if(side<0 && s.name==='Avenida Virgen del Carmen' && s.Z<s.z && s.z>-430 && s.z<-240)
+            c.setLineDash([1.5,1.35]);
+          line(s,.135,'#e7e5df',side*((s.w===10?7.5:s.w)/2-.35));
+          c.setLineDash([])
+        }
         c.setLineDash([3.25, 4]);
         line(s, .16, '#eeede7');
         c.setLineDash([])
@@ -478,6 +485,7 @@ function surfaceTexture(x, z, detail) {
     }
 
   }
+  if (!tile) paintWaterfront(c,x,z);
   const tex = new T.CanvasTexture(canvas);
   tex.colorSpace = T.SRGBColorSpace;
   tex.flipY = false;
@@ -769,7 +777,7 @@ for (let z = -1370; z < -915; z += 19) {
 }
 for (let z = -1310; z < -943; z += 15) {
   let x = nearest(-675, z).x - 7.5;
-  add(x, z, () => palm(x, z, 8 + rand() * 3));
+  add(x, z, () => palm(x, z, z > -1040 ? 5.2 + rand() * 1.5 : 8 + rand() * 3));
   disc(x, .16, z, 1.6, 1.4, 0x767f43);
 }
 for (let z = -1290; z < -934; z += 36) lamp(nearest(-675, z).x - 6.5, z, 1)
@@ -852,26 +860,9 @@ for (let i = 0; i < 90; i++) {
   if (X < -867 + (Z + 595) * .34 || X > -766 + (Z + 595) * .1) continue;
   add(X, Z, () => grove(X, Z))
 }
-// Median plantings on the paired carriageways of Virgen del Carmen.
-for (const s of segments) {
-  if (s.name !== 'Avenida Virgen del Carmen' || s.z < -490 || s.z > 150 || s.Z > s.z || s.d < 13) continue;
-  const dx = (s.X - s.x) / s.d,
-    dz = (s.Z - s.z) / s.d;
-  for (let j = 7; j < s.d - 3; j += 6) {
-    const X = s.x + dx * j + dz * 5.7,
-      Z = s.z + dz * j - dx * 5.7;
-    const hit = nearest(X, Z);
-    if (hit.dist < 4.8) continue;
-    add(X, Z, detail => {
-      box(X, 0, Z, 1.15, .46, 5.9, 0xa46e54, atan2(-dx, dz));
-      for (let t=-2.4; t<=2.4; t+=.8)
-        shrub(X+dx*t,.39,Z+dz*t,.67,.67,detail);
-      if (detail && j % 18 === 7) palm(X, Z, 10)
-    })
-  }
-}
 for (let s of segments) {
-  if (s.d < 34 || s.w < 9 || s.name === 'Avenida Juan Pérez Arriete') continue;
+  if (s.name === 'N-350' && s.z > -890 && s.z < -475 && s.x < -450) continue;
+  if (s.name === 'Avenida Virgen del Carmen' || s.d < 34 || s.w < 9 || s.name === 'Avenida Juan Pérez Arriete') continue;
   let u = (s.X - s.x) / s.d,
     v = (s.Z - s.z) / s.d;
   for (let j = 16; j < s.d; j += 32) {

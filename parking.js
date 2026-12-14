@@ -207,7 +207,7 @@ function parkCell(parent, id, detail) {
   if (!groups) return;
   groups.forEach((cars, type) => {
     if (!cars.length) return;
-    const batch = new T.InstancedMesh(fleetModels[type][Number(detail)], parkedFinish, cars.length);
+    const batch = new T.InstancedMesh(fleetModels[type][Number(detail && !low)], parkedFinish, cars.length);
     cars.forEach(({
       x,
       z,

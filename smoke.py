@@ -20,6 +20,8 @@ with TemporaryDirectory() as isolated, sync_playwright() as pw:
                 if r.url != target.as_uri() and not r.url.startswith(("data:", "blob:")) else None)
     page.goto(target.as_uri())
     page.wait_for_function("typeof renderer !== 'undefined' && renderer.info.render.frame > 0")
+    assert page.evaluate("near.s.name.includes('Arriete') && !parkedCars.some(c=>c.x < -670 && c.z < -900)")
+    page.evaluate("spawn(-504,-354,.06); render()")
     # Check the three shared vehicle models and their street-level placement.
     assert page.evaluate("""() => {
         const models=new Set();
@@ -33,8 +35,9 @@ with TemporaryDirectory() as isolated, sync_playwright() as pw:
             }
             models.add(vehicle.geometry);
         }
-        return models.size>=3 && near.s.name.includes('Arriete')
+        return models.size>=3
     }""")
+    page.evaluate("spawn(); render()")
     page.keyboard.press("Escape")
     page.click("#quality")
     page.click("#resume")

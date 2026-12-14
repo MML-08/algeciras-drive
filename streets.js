@@ -26,17 +26,17 @@ function parkingRow(x, z, a, total) {
       Z = z + (i + .5) * v * 2.65;
     let hit = nearest(X, Z);
     if (rand() < .24 || !hit || hit.dist < hit.s.w * .5 + 3) continue;
-    if (X < -680 && Z > -1009 && Z < -982) continue;
+
     parked(X, Z, a + (rand() > .5 ? PI : 0), pick(parkingColors))
   }
 }
-parkingRow(-698, -1041, -1.51, 30);
-parkingRow(-697, -1031, 1.66, 18);
 parkingRow(-478, -414, 1.64, 56);
 parkingRow(-466, -414, 1.64, 56);
 parkingRow(-460, -412, 1.64, 56);
 parkingRow(-475, -238, 1.48, 30);
 parkingRow(-463, -238, 1.48, 30);
+parkingRow(-413, -390, 1.702, 43);
+parkingRow(-407, -389, 1.702, 43);
 parkingRow(-141, -63, -.63, 27);
 
 // Draw wear in road coordinates. World-space segment origins keep patches
@@ -110,13 +110,8 @@ function roadWear(c, s, line) {
 }
 
 function groundDetails(c, x, z, detail) {
-  if (x >= -840 && x <= -600 && z >= -1200 && z <= -960) {
-    c.fillStyle = '#696969';
-    c.fillRect(-703, -1120, 19, 114);
-    c.fillRect(-704, -985, 20, 78);
-    c.fillStyle = '#b8aa96';
-    c.fillRect(-686, -1120, 1.35, 213)
-  }
+  paintWaterfront(c, x, z);
+
   for (const [X, Z, a, count] of parkingLots) {
     if (abs(X - x - 60) > 225 || abs(Z - z - 60) > 225) continue;
     c.save();
@@ -127,11 +122,6 @@ function groundDetails(c, x, z, detail) {
     c.fillStyle = '#ece6d5';
     for (let i = 0; i <= count; i++) c.fillRect(i * 2.65, -2.6, .105, 5.2);
     c.restore()
-  }
-  if (x <= -600 && x >= -840 && z >= -1440 && z <= -960) {
-
-    c.fillStyle = '#969777';
-    c.fillRect(-713, -1070, 11, 130)
   }
   for (const car of parkedCars) {
     if (abs(car.x - x - 60) > 64 || abs(car.z - z - 60) > 64) continue;
@@ -163,15 +153,20 @@ function zebra(x, z, angle, width) {
   })
 }
 zebra(-663, -1100, .065, 16);
-zebra(-508, -380, .07, 8.5);
-zebra(-521, -380, .07, 8.5);
+zebra(-662.9, -1020, .07, 7.5);
+zebra(-672.4, -1020.65, .07, 7.5);
+zebra(-502, -380, .07, 8.5);
+zebra(-512.7, -380.76, .07, 8.5);
+zebra(-509, -274, .063, 8.66);
+zebra(-520, -274.69, .063, 8.66);
 zebra(-466, 102, -.28, 6.2);
 for (let z = -1280; z < -960; z += 5) {
+  if (z === -1020 || z === -1100) continue;
   const X = nearest(-645, z).x - 4.25;
   add(X, z, () => {
     box(X, 0, z, .97, .21, 5.08, 0xd4ac4b, .071);
     box(X, .21, z, .78, .024, 5.04, 0x82929a, .071);
-    if (z % 25 === 0) {
+    if (z % 25 === 0 && z !== -1025) {
       box(X, .19, z, .67, .46, 1.65, 0xac8460, .071);
       shrub(X, .49, z, .64, .96, true);
       tuft(X, .54, z - .49, .66);
