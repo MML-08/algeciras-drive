@@ -711,14 +711,146 @@ for (let i = 0; i < 9; i++) {
   if (hypot(x + 573, z + 824) > 14) add(x, z, () => palm(x, z, 6.8 + rand() * 2.2))
 }
 
-// Recessed blue shop fascia below the corner apartments.
-add(-529, -489, () => localFrame(-529, -489, -1.68, () => {
-  box(13, 3.54, 5.83, 24.3, 2.17, .77, 0x375d94);
-  for (let i = 0; i < 12; i++) {
-    box(2 + i * 1.98, 4.31, 6.28, 1.89, .95, .18, 0x859eac);
-    box(2 + i * 1.98, 3.94, 6.29, .35, .18, .19, 0xf0f0ec)
+// The towers have red-brick facades, recessed loggias and paired corner windows.
+// Keep the cadastral footprint as the collision volume and the address datum.
+function mareNostrum(x, z, number) {
+  const block = [x, z, -1.862], brick = 0xb36144, cream = 0xe7d8c0;
+  add(x, z, detail => localFrame(...block, () => {
+    const podium = 7.59, storey = 2.98, roof = podium + storey * 10;
+    box(0, 0, 0, 22.52, podium, 22.52, 0x999288);
+    box(0, podium, -.87, 22.9, roof - podium, 21.09, brick);
+    for (let side = 0; side < 4; side++) localFrame(0, 0, side * PI * .5, () => {
+      // Continuous glazing around the corners of the first two commercial floors.
+      for (let bay = 0; bay < 4; bay++) {
+        const u = (bay - 1.5) * 5.57;
+        const door = side === 0 && bay === 1;
+        panel(u, -.24, 11.31, 5.52, 3.72, door ? 83 : number === 1 ? 102 : 103, door ? 2 : 1);
+        panel(u, 3.97, 11.31, 5.53, 2.6, number === 1 ? 100 : 101);
+        box(u, 3.44, 11.35, 5.52, .55, .28, number === 1 ? 0x277bb9 : 0x292d2e)
+      }
+      for (let pier = -2; pier <= 2; pier++) {
+        const u = 5.56 * pier;
+        box(u, 0, 11.29, .58, 6.72, .57, 0xb7afa4);
+        panel(u, -.28, 11.61, .57, 6.92, 81, 1, 4)
+      }
+      box(0, 6.62, 11.13, 23.88, 1.06, 1.64, brick);
+      box(0, 7.65, 11.9, 23.98, .137, .24, 0x9d553e);
+      box(0, 6.58, 11.91, 23.96, .114, .212, 0x824831);
+      if (side === 0) {
+        for (const sign of [-1, 1]) {
+          const u = sign * 9.79;
+          box(u, podium, 10.37, 3.46, 10 * storey, 2.38, cream);
+          panel(u, podium, 11.607, 3.47, 10 * storey, 93, 1, 10)
+        }
+        for (let col = -2; col <= 2; col++) {
+          const u = col * 3.18;
+          if (col % 2 !== 0) {
+            box(u, podium, 10.41, 3.18, 10 * storey, 2.29, brick);
+            panel(u, podium, 11.61, 3.18, 10 * storey, 92, 1, 10);
+            continue
+          }
+          panel(u, podium, 9.77, 3.19, 10 * storey, 97, 1, 10);
+          for (const edge of [-1, 1]) {
+            const t = u + 1.43 * edge;
+            box(t, podium, 10.52, .37, storey * 10, 2.22, brick);
+            panel(t, podium, 11.66, .372, storey * 10, 96, 1, 10)
+          }
+          for (let floor = 0; floor < 10; floor++) {
+            const y = podium + storey * floor;
+            box(u, y, 10.69, 2.67, .39, 1.86, brick);
+            panel(u, y + .39, 11.47, 2.58, .86, 91);
+            if (detail && !low) {
+              box(u, y + 1.23, 11.48, 2.69, .053, .074, 0x695b51);
+              quad([u - 1.35, y + 2.95, 9.68], [u + 1.35, y + 2.95, 9.68],
+                [u + 1.35, y + 2.95, 11.6], [u - 1.35, y + 2.95, 11.6], 0x96897e);
+              if ((floor + col * 3 + number) % 7 === 0) {
+                box(u - .58, y + .38, 11.07, .58, .58, .52, 0xaf7856);
+                shrub(u - .58, y + .84, 11.07, .52, .79)
+              }
+            }
+          }
+        }
+      } else {
+        for (let i = -3; i <= 3; i++) {
+          const id = abs(i) === 3 ? 93 : abs(i) === 1 ? 98 : side === 2 ? 92 : 95;
+          panel(i * 3.29, podium, 11.57, 3.29, storey * 10, id, 1, 10);
+          if (detail && abs(i) === 1) box(i * 3.29 - 1.61, podium, 11.61, .208, storey * 10, .25, brick)
+        }
+      }
+      for (const floor of [3, 6, 9]) {
+        const y = podium + floor * storey;
+        box(0, y - .42, 11.54, 23.71, .86, .59, brick);
+        box(0, y + .38, 11.81, 23.87, .115, .26, 0x924e37);
+        box(0, y - .47, 11.81, 23.81, .11, .26, 0x944f39)
+      }
+    });
+    box(0, roof - .15, 0, 23.56, .73, 23.52, brick);
+    box(0, roof + .53, 0, 23.74, .19, 23.74, 0xb99c86);
+    box(0, roof + .72, 0, 10.81, 2.91, 8.5, 0xce9072);
+    box(0, roof + 3.61, 0, 11.18, .24, 8.86, cream);
+    if (detail) {
+      cylinder(-3, 2, roof + 3.8, .048, 3.25, 0x696b65, 5);
+      box(-3, roof + 6.98, 2, 1.34, .055, .061, 0x5c5b53);
+      for (let i = -2; i <= 2; i++) box(-3 + .28 * i, roof + 7, 2, .046, .05, .69, 0x827f71)
+    }
+  }));
+  waterfrontLabel(...block, 0, 7.14, 12.02, 12.68, .69, 'EDIFICIO  MARE  NOSTRUM  ' +
+    (number === 1 ? 'I' : 'II'), '#ddd6cd');
+  if (number === 1) {
+    waterfrontLabel(...block, 0, 3.72, 11.73, 10.41, .5, 'CLÍNICA DENTAL', '#ffffff', 'bold', '#2576b4');
+    waterfrontLabel(...block, 5.49, 5.33, 11.75, 10.35, 1.55, 'CENTRO MÉDICO', '#972343', 'bold', '#ece7df')
+  } else waterfrontLabel(...block, 5.49, 3.74, 11.75, 8.5, .56, 'OFICINAS', '#ddab79')
+}
+mareNostrum(-560.5, -641.3, 1);
+mareNostrum(-571.7, -678.9, 2);
+
+// Blue mosaic gallery and paired balconies opposite the Andalusian flag.
+const medicalCorner = [-534.92, -501.15, -1.682];
+add(-534.92, -501.15, detail => localFrame(...medicalCorner, () => {
+  const blue = 0x4568a2, white = 0xe4e3df;
+  box(0, 0, .33, 27.1, 7.91, 19.7, white);
+  box(0, 7.9, -1.73, 26.78, 13.45, 15.58, white);
+  for (const side of [-1, 1]) {
+    localFrame(13.45 * side, 0, -side * PI / 2, () => {
+      panel(-side * .31, -.09, .18, 19.71, 8.01, 109, 6, 2);
+      panel(side * 1.74, 7.92, .09, 15.6, 13.5, 109, 5, 4);
+      panel(side * .91, 8.05, .127, 2.57, 13.2, 98, 1, 4);
+      panel(-side * 8.12, .43, .23, 3.72, 3.09, 105);
+      box(-side * 7.36, 4.01, .25, 5.23, 1.36, .34, blue)
+    });
+    for (let i = 0; i < 3; i++) {
+      const t = side * (11.98 + i * .56);
+      box(t, 7.72, 7.03, .24, 13.72, 2.27, blue)
+    }
+    const u = side * 10.22;
+    panel(u, 8.07, 6.112, 3.97, 13.21, 97, 1, 4);
+    for (let i = 0; i < 4; i++) {
+      const y = 8.1 + i * 3.28;
+      box(u, y, 7, 4.03, .57, 2.18, blue);
+      panel(u, y + .57, 8.07, 4.04, .8, 64, 1, 1);
+      if (detail) box(u, y + 1.37, 8.05, 4.02, .064, .079, 0x373837)
+    }
   }
-  for (const t of [2, 8, 14, 20]) box(t, 0, 6.02, .16, 3.54, .18, 0xdedbd0)
+  for (let i = 0; i < 6; i++) {
+    const u = (i - 2.5) * 4.43;
+    panel(u, -.19, 10.22, 4.41, 4.04, [105, 83, 106, 88, 107, 108][i]);
+    box(u - 2.21, 0, 10.29, .13, 4.1, .17, 0x424649)
+  }
+  box(0, 4.04, 10.45, 27.26, 1.31, .75, blue);
+  panel(0, 4.02, 10.86, 27.24, 1.36, 104, 7);
+  panel(0, 5.39, 10.21, 26.96, 1.97, 83, 6);
+  box(0, 7.24, 10.26, 27.33, .77, 1.07, white);
+  for (let i = -6; i <= 6; i++) box(i * 2.18, 5.36, 10.32, .112, 2.21, .19, 0xaaa799);
+  panel(0, 8, 10.22, 26.99, .87, 64, 7);
+  box(0, 8.05, 6.39, 16.97, 13.31, 2.31, white);
+  for (const side of [-1, 1]) {
+    panel(5.77 * side, 8.18, 7.59, 5.31, 13.25, 94, 1, 4);
+    box(3.08 * side, 8.1, 7.52, .21, 13.41, .42, blue);
+    panel(side * 1.52, 8.18, 7.58, 2.95, 13.25, 94, 1, 4)
+  }
+  box(0, 21.4, -.58, 27.08, .35, 17.68, white);
+  box(0, 21.68, -1.16, 5.52, 2.46, 7.8, white);
+  if (detail) for (const u of [-12, 9]) cylinder(u, 2, 21.68, .038, 2.54, 0x635e59, 5)
 }));
-waterfrontLabel(-529, -489, -1.68, 12, 3.05, 6.25, 9.4, .74, 'CAFETERÍA   ·   PANADERÍA', '#eeeeea', 'bold',
-  '#225740');
+waterfrontLabel(...medicalCorner, -6.68, 3.64, 10.54, 13.26, .78, 'CENTRO MÉDICO     ·     MEDIHAUS',
+  '#f0f3ea', 'bold', '#166249');

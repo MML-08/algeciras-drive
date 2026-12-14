@@ -451,10 +451,12 @@ function building(h, p, detail, style) {
     old = style === 1;
   const floors = max(1, Math.round((h - .6) / 3.05));
   const bay = industrial ? 5 : old ? 3.1 : 3.45;
-  const blueCorner=p[0]===-531.7 && p[1]===-487.8;
-  const redTowers=(p[0]===-579.4 && p[1]===-664.6) || (p[0]===-568.2 && p[1]===-627);
+  // Detailed volumes for the towers and the blue corner share these footprints.
+  if ((p[0] === -579.4 && p[1] === -664.6) || (p[0] === -568.2 && p[1] === -627) ||
+      (p[0] === -534 && p[1] === -498.4) || (p[0] === -530.1 && p[1] === -501.5) ||
+      (p[0] === -531.7 && p[1] === -487.8)) return;
   const avenueBlock = p[0]<-520 && p[0]>-557 && p[1]<-235 && p[1]>-465 && h>25;
-  const color = blueCorner ? 4 : redTowers ? 3 : avenueBlock ? (p[1]<-385?3:p[1]<-351?4:p[1]<-302?5:1) : floor(rand()*8);
+  const color = avenueBlock ? (p[1]<-385?3:p[1]<-351?4:p[1]<-302?5:1) : floor(rand()*8);
   const lightWall = pick([0xd5c6b3, 0xe7d8c3, 0xe1cfb9, 0xcdbca9]);
   const roof = industrial ? 0xb5b7b1 : pick([0xc48968, 0xb86a4c, 0xd4c5b5, 0xd7bda0]);
   const level = elevation(p[0], p[1]);
@@ -543,13 +545,12 @@ function building(h, p, detail, style) {
     if (balcony && !old && d > 3.2) {
       const step = (h - .15 - bottom) / (floors - 1);
       const width = d / cols;
-      const trim = blueCorner ? 0x375d9a : redTowers ? 0xad5a3f : [0xeee8dc, 0x806454, 0xe4ddc9, 0xf6f1e4, 0xdedacc, 0xdfd5c6, 0xc0ad90, 0xe5e4d9][color];
+      const trim = [0xeee8dc, 0x806454, 0xe4ddc9, 0xf6f1e4, 0xdedacc, 0xdfd5c6, 0xc0ad90, 0xe5e4d9][color];
       const depth = min(1.07, width * .29);
       for (let j = 1; j < floors; j++) {
         const y = bottom + (j - 1) * step + step * .087;
         const top = y + .17;
-        band(y, blueCorner ? .71 : redTowers ? .46 : .17, trim, depth);
-        if(blueCorner && j===1)band(y,1.56,0x3665af,depth+.02);
+        band(y, .17, trim, depth);
         for (const Y of [y, top])
           quad(pt(0, Y), pt(d, Y), pt(d, Y, depth), pt(0, Y, depth), 0xd8cebc);
         front(pt(0, top, depth), pt(d, top, depth), pt(d, top + .93, depth), pt(0, top + .93, depth),
