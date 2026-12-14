@@ -22,9 +22,9 @@ const renderer = new T.WebGLRenderer({
   powerPreference: 'low-power'
 });
 const scene = new T.Scene(),
-  camera = new T.PerspectiveCamera(63, 1, .13, 3400);
+  camera = new T.PerspectiveCamera(63, 1, .13, 78500);
 scene.background = new T.Color(0xc9ebf5);
-scene.fog = new T.FogExp2(0xc6e4ed, .0022);
+scene.fog = new T.FogExp2(0xb8cdd8, .0016);
 const material = new T.MeshBasicMaterial({
   vertexColors: true,
   side: T.DoubleSide
@@ -122,12 +122,6 @@ function blob(x, y, z, w, h, d, c, n = 7) {
   }
 }
 
-function lamp(x, z, dir) {
-  box(x, 0, z, .13, 8, .13, 0x435560);
-  box(x, 7.92, z + 0.01, .14, .18, .16, 0x344653);
-  box(x + dir * 1.1, 8, z, 2.3, .12, .15, 0x435560);
-  box(x + dir * 2.1, 7.88, z, 1, .15, .45, 0xd4e1df)
-}
 const junctions = new Map(),
   segments = [],
   cells = new Map(),
@@ -156,32 +150,6 @@ function add(x, z, fn) {
   })
 }
 
-function road(s) {
-  let {
-    x,
-    z,
-    X,
-    Z,
-    w,
-    d,
-    name
-  } = s, dx = (X - x) / d, dz = (Z - z) / d;
-  if (Z < z && z < -900 && z > -1405) {
-    const midX = (x+X)/2 - dz*7.45, midZ = (z+Z)/2 + dx*7.45;
-    box(midX,0,midZ,.51,.73,d+.05,0xb6aea1,atan2(-dx,dz));
-    box(midX,.73,midZ,.61,.12,d+.06,0xd7d1c6,atan2(-dx,dz));
-    for(let i=0;i<d;i+=1.17){
-      const X=x+dx*i-dz*5.36, Z=z+dz*i+dx*5.36;
-      shrub(X,.03,Z,.87,.94,true)
-    }
-    for (let i = 0; i < d; i += 4) {
-      let u = x + dx * i - dz * 7.7,
-        v = z + dz * i + dx * 7.7;
-      box(u, 0, v, .14, 1.28, .14, 0x476171);
-      for (let y of [.5, 1.2]) box(u + dx * 2, y, v + dz * 2, .1, .09, 4.1, 0xc0d1cb, atan2(-dx, dz))
-    }
-  }
-}
 const routes = [];
 for (const [id, [name, w, p]] of roads.entries()) {
   const route = { id, name, w, length: 0, parts: [] };
@@ -225,22 +193,7 @@ for (const [id, [name, w, p]] of roads.entries()) {
       if (!index.has(k)) index.set(k, []);
       index.get(k).push(s)
     }
-    if (name !== 'Avenida Juan Pérez Arriete') continue;
-    let parts = Math.ceil(d / 6);
-    for (let j = 0; j < parts; j++) {
-      let a = j / parts,
-        b = (j + 1) / parts;
-      let sub = {
-        x: x + (X - x) * a,
-        z: z + (Z - z) * a,
-        X: x + (X - x) * b,
-        Z: z + (Z - z) * b,
-        w,
-        d: d / parts,
-        name
-      };
-      add((sub.x + sub.X) / 2, (sub.z + sub.Z) / 2, () => road(sub))
-    }
+
   }
 }
 
@@ -365,15 +318,25 @@ grain.minFilter = T.LinearMipmapLinearFilter;
 grain.needsUpdate = true;
 
 function roadShader(shader) {
+  shader.uniforms.localAtlas={value:orthophoto};
   shader.uniforms.grassPhoto={value:surfaces.grass};
   shader.uniforms.roadPhoto={value:surfaces.asphalt};
   shader.uniforms.stonePhoto={value:surfaces.pavers};
-  shader.fragmentShader='uniform sampler2D roadPhoto,stonePhoto,grassPhoto;\n'+shader.fragmentShader.replace(
+  shader.fragmentShader='uniform sampler2D roadPhoto,stonePhoto,grassPhoto,localAtlas;\n'+shader.fragmentShader.replace(
     '#include <map_fragment>', `
     #include <map_fragment>
     vec3 paint=diffuseColor.rgb;
     float asphalt=1.-smoothstep(.005,.032,abs(paint.r-paint.b));
     vec2 uv=vStreetPos.xz;
+    vec3 aerial=texture2D(localAtlas,(uv+vec2(10563.,5643.))/vec2(13086.,15126.)).rgb;
+    float rural=1.-smoothstep(.005,.026,distance(paint,vec3(.314,.3005,.1384)));
+    float vacant=1.-smoothstep(.005,.026,distance(paint,vec3(.5841,.4969,.3763)));
+    float wild=max(rural,vacant*smoothstep(78.,138.,vStreetPos.y));
+    float dry=smoothstep(.22,.62,aerial.g);
+    vec3 scrub=mix(vec3(.095,.113,.055),vec3(.451,.36,.176),dry);
+    vec3 plain=mix(vec3(.51,.452,.377),aerial*aerial,.36);
+    diffuseColor.rgb=mix(diffuseColor.rgb,plain,vacant);
+    diffuseColor.rgb=mix(diffuseColor.rgb,scrub,wild);
     vec3 grit=texture2D(roadPhoto,uv*.14).rgb;
     float macro=texture2D(roadPhoto,uv*.047).r-.35;
     vec3 road=clamp(vec3(1.)+(grit-vec3(.355,.352,.332))*2.35+macro*.72,.38,1.96);
@@ -388,13 +351,30 @@ function roadShader(shader) {
       grain=grain*.9+vec3(.11+(fine-.36)*1.12);
       if(paint.r>.72) grain*=.92+.08*smoothstep(.18,.48,fine);
     }
-    if(paint.g>paint.b+.075 && paint.r<paint.g+.032){
+    if((paint.g>paint.b+.075 && paint.r<paint.g+.032)||wild>.5){
       float grass=texture2D(grassPhoto,uv*.27).g;
       float patches=texture2D(grassPhoto,uv*.032).r;
-      grain=vec3(.88,.9,.72)*clamp(.85+(grass-.4)*2.3+(patches-.4)*1.5,.36,1.58);
+      grain=vec3(.91,.93,.8)*clamp(.85+(grass-.4)*2.3+(patches-.4)*1.5,.36,1.58);
+      diffuseColor.rgb*=.79+.41*dry;
     }
     diffuseColor.rgb*=max(vec3(.24),grain);
   `)
+}
+function distantGround(shader) {
+  shader.uniforms.localAtlas={value:orthophoto};
+  shader.fragmentShader='uniform sampler2D localAtlas;\n'+shader.fragmentShader.replace(
+    '#include <map_fragment>', `
+      #include <map_fragment>
+      vec3 paint=diffuseColor.rgb;
+      vec3 aerial=texture2D(localAtlas,(vStreetPos.xz+vec2(10563.,5643.))/vec2(13086.,15126.)).rgb;
+      float fade=smoothstep(105.,365.,length(cameraPosition-vStreetPos));
+      float rural=1.-smoothstep(.005,.026,distance(paint,vec3(.314,.3005,.1384)));
+      float dry=smoothstep(.22,.62,aerial.g);
+      vec3 scrub=mix(vec3(.095,.113,.055),vec3(.451,.36,.176),dry);
+      vec3 base=mix(paint,scrub,rural);
+      float keepRoads=1.-smoothstep(.004,.028,abs(paint.r-paint.b));
+      diffuseColor.rgb=mix(base,aerial*aerial,.16+.52*fade-.15*keepRoads);
+    `)
 }
 function surfaceTexture(x, z, detail) {
   let tile = pavement.get(key(x, z));
@@ -478,45 +458,14 @@ function ground(x, z, detail) {
   g.setAttribute('color', new T.Float32BufferAttribute(shades, 3));
   const m = new T.MeshBasicMaterial({
     map: surfaceTexture(x, z, detail),
+    fog: false,
     vertexColors: true
   });
-  if (detail) m.onBeforeCompile = roadShader;
+  m.onBeforeCompile = detail ? roadShader : distantGround;
   lightMaterial(m,"ground");
-  return new T.Mesh(g, m)
+  return new T.Mesh(cutQuay(g,x,z), m)
 }
 
-// Open water remains at sea level rather than rising with the street.
-const ocean = new T.Mesh(new T.PlaneGeometry(34000, 34000), new T.ShaderMaterial({
-  uniforms: {
-    clouds: { value: surfaces.skyMap },
-    grain: {
-      value: grain
-    }
-  },
-  vertexShader: `
-    varying vec3 w;
-    void main(){w=(modelMatrix*vec4(position,1.)).xyz;gl_Position=projectionMatrix*viewMatrix*vec4(w,1.);}`,
-  fragmentShader: `
-    varying vec3 w;
-    uniform sampler2D grain, clouds;
-    void main(){
-      vec3 ray=w-cameraPosition;
-      float dist=length(ray);
-      vec2 uv=w.xz*vec2(.004,.033);
-      float ripple=texture2D(grain,uv).r*.62+texture2D(grain,uv*2.6).r*.38;
-      float chop=texture2D(grain,uv.yx*vec2(.31,4.)).r-.5;
-      vec3 n=normalize(vec3(chop*.29,1.,(ripple-.5)*.39));
-      vec3 R=reflect(ray/dist,n);
-      vec2 sphere=vec2(atan(R.z,R.x)*.15915494+.5,acos(clamp(R.y,0.,1.))*.63661977);
-      vec3 sky=texture2D(clouds,sphere).rgb;
-      float fresnel=pow(1.-clamp(dot(n,-ray/dist),0.,1.),5.);
-      vec3 blue=mix(vec3(.045,.31,.39),sky*vec3(.69,.85,.96),.09+.58*fresnel);
-      blue+=(ripple-.5)*.14+pow(max(0.,dot(R,normalize(vec3(.82,1.,.48)))),240.);
-      gl_FragColor=vec4(mix(blue,vec3(.76,.86,.90),smoothstep(100.,1150.,dist)),1.);
-    }`
-}));
-ocean.rotation.x = -PI / 2;
-scene.add(ocean);
 // Coarse outer ring with six-metre samples along the shared inner edge.
 // Its vertices are updated only on crossing a 120 m cell boundary.
 let hills;
@@ -526,8 +475,8 @@ function refreshHills(x, z, r) {
     cz = floor(z / 120) * 120 + 60;
   const inner = 120 * r + 60,
     outer = low ? 684 : 1020;
-  const vertices = [],
-    colors = [];
+  const vertices = [];
+  setPanorama(cx,cz,outer);
 
   function point(a, b) {
     const X = cx + a,
@@ -537,9 +486,7 @@ function refreshHills(x, z, r) {
 
   function face(a, b, c) {
     vertices.push(...a, ...b, ...c);
-    const shade = max(.65, min(1.15, .88 + (b[1] - c[1]) * .016));
-    const base = col(a[1] < 4 ? 0xb7af8d : 0x89956e);
-    for (let i = 0; i < 3; i++) colors.push(base.r * shade, base.g * shade, base.b * shade)
+
   }
   for (let i = -outer; i < outer; i += 24)
     for (let j = -outer; j < outer; j += 24) {
@@ -570,14 +517,26 @@ function refreshHills(x, z, r) {
         face(b, c, d)
       }
     }
+  // A short skirt hides differences between the precise grid and the much
+  // coarser triangle mesh on distant slopes when looking down from a hill.
+  for (const sign of [-1,1]) for (let i=-outer; i<outer; i+=24) {
+    for (const [a,b] of [
+      [point(i,outer*sign),point(i+24,outer*sign)],
+      [point(outer*sign,i),point(outer*sign,i+24)]
+    ]) {
+      if (a[1]<=0 && b[1]<=0) continue;
+      const c=[a[0],a[1]-125,a[2]],d=[b[0],b[1]-125,b[2]];
+      face(a,b,c);
+      face(b,c,d)
+    }
+  }
   if (hills) {
     hills.geometry.dispose();
     scene.remove(hills)
   }
   const g = new T.BufferGeometry();
   g.setAttribute('position', new T.Float32BufferAttribute(vertices, 3));
-  g.setAttribute('color', new T.Float32BufferAttribute(colors, 3));
-  hills = new T.Mesh(g, material);
+  hills = new T.Mesh(g, hillMaterial);
   scene.add(hills)
 }
 
@@ -681,94 +640,6 @@ const sky = new T.Mesh(new T.SphereGeometry(2900, 36, 22), new T.ShaderMaterial(
 }));
 sky.renderOrder = -5;
 scene.add(sky);
-// Staggered ridgelines with a gradual descent to the bay.
-for (let j = 0; j < 3; j++) {
-  let prev;
-  for (let i = 0; i <= 1080; i++) {
-    const a = i * PI / 540, r = 950 - 76*j;
-    const x = sin(a)*r, z = -cos(a)*r;
-    const coast = min(1,max(0,(.82-a)*5,(a-2.8)*4));
-    const inland = min(1,max(0,min(a-3.5,6.26-a)*3));
-    const t = a + j*.14;
-    const rough = 6*sin(44*t)+3*cos(93*t)+1.8*sin(201*t)+sin(337*t);
-    const h = coast*(1+inland)*(59+24*sin(8*t)+15*cos(15*t)+rough-j*14);
-    const p = [x,h,z];
-    if (prev && (h > 0 || prev[1] > 0)) {
-      quad(prev,p,[x,-20,z],[prev[0],-20,prev[2]],[0xb1c7d4,0x9bb7c4,0x84a4ac][j],
-        .97+.024*sin(45*t)+.014*cos(89*t))
-    }
-    prev = p
-  }
-}
-// The Rock seen across the bay.
-let profile = [
-  [1.27, 0],
-  [1.31, 13],
-  [1.32, 45],
-  [1.34, 54],
-  [1.36, 51],
-  [1.39, 42],
-  [1.43, 46],
-  [1.48, 30],
-  [1.52, 25],
-  [1.55, 0]
-];
-for (let i = 1; i < profile.length; i++) {
-  let [a, h] = profile[i - 1], [b, H] = profile[i];
-  quad([sin(a) * 800, h, -cos(a) * 800], [sin(b) * 800, H, -cos(b) * 800], [sin(b) * 800, -4, -cos(b) *
-    800
-  ], [sin(a) * 800, -4, -cos(a) * 800], 0x819fb0, .89 + rand() * .16)
-}
-const horizon = mesh(new T.MeshBasicMaterial({
-  vertexColors: true,
-  side: T.DoubleSide,
-  fog: false
-}));
-scene.add(horizon);
-
-function drape() {
-  for (let i = 0; i < pos.length; i += 3) pos[i + 1] += elevation(pos[i], pos[i + 2]);
-  scene.add(mesh())
-}
-for (let z = -1370; z < -915; z += 19) {
-  let hit = nearest(-645, z);
-  if (!hit) continue;
-  if (z === -1085 || z === -1066 || z === -1047) continue;
-  let x = hit.x;
-  add(x + 6.45, z, () => palm(x + 6.45, z, 7 + rand() * 3));
-}
-for (let z = -1310; z < -943; z += 15) {
-  let x = nearest(-675, z).x - 7.5;
-  add(x, z, () => palm(x, z, z > -1040 ? 5.2 + rand() * 1.5 : 8 + rand() * 3));
-  disc(x, .16, z, 1.6, 1.4, 0x767f43);
-}
-for (let z = -1290; z < -934; z += 36) lamp(nearest(-675, z).x - 6.5, z, 1)
-drape();
-function boat(x, z, s) {
-  box(x, .04, z, 4 * s, 1.45 * s, 12 * s, 0xf5f6ef);
-  box(x, 1.46 * s, z, 3.3 * s, 1.4 * s, 5 * s, 0xeef4ef);
-  box(x, 2 * s, z, 3.4 * s, .65 * s, 4.7 * s, 0x33536c);
-  box(x, 2 * s, z, .12 * s, 10 * s, .13 * s, 0xffffff);
-  tri([x + .2 * s, 11 * s, z], [x + .2 * s, 3.2 * s, z], [x + 3.6 * s, 3.2 * s, z + 1], 0xfffcf0)
-}
-boat(-579, -1190, 1.1);
-boat(-534, -1290, 1.4);
-boat(-510, -1180, .8)
-
-function crane(x, z) {
-  let c = 0xe35935;
-  for (let side of [-1, 1])
-    for (let dir of [-1, 1]) box(x + dir * 7, 0, z + side * 7, 2, 34, 2, c);
-  box(x, 33, z, 20, 3, 21, c);
-  box(x, 35, z, 3, 26, 3, c);
-  box(x - 12, 39, z, 78, 2.4, 4, c);
-  box(x + 17, 41, z, 12, 5, 6, 0xffeee0);
-  for (let d of [-48, -30, 21]) quad([x, 60, z], [x + d, 41, z], [x + d + .6, 41, z], [x + .6, 60, z],
-    0x67473d)
-}
-for (let i = 0; i < 7; i++) crane(225 + i * 36, -1050 + i * 116);
-for (let i = 0; i < 4; i++) crane(-415 + i * 40, -1500 - i * 12);
-scene.add(mesh());
 // Local monuments. The footprints are in the same metre grid as the roads.
 function cylinder(x, z, y, r, h, c, n = 24) {
   disc(x, y + h, z, r, r, c, n);
@@ -846,34 +717,3 @@ for (let i = 0; i < 38; i++) {
   if (nearest(X, Z)?.dist < 7) continue;
   add(X, Z, () => palm(X, Z, 8))
 }
-// Direction signs use a small local texture so text stays legible at a distance.
-function signBoard(x, z, dir, lines) {
-  let canvas = document.createElement('canvas');
-  canvas.width = 768;
-  canvas.height = 256;
-  let c = canvas.getContext('2d');
-  c.fillStyle = '#135184';
-  c.fillRect(0, 0, 768, 256);
-  c.strokeStyle = 'white';
-  c.lineWidth = 7;
-  c.strokeRect(9, 9, 750, 238);
-  c.fillStyle = 'white';
-  c.font = 'bold 72px Arial';
-  lines.forEach((line, i) => c.fillText(line, 36, 103 + i * 100, 700));
-  let texture = new T.CanvasTexture(canvas);
-  texture.colorSpace = T.SRGBColorSpace;
-  let m = new T.Mesh(new T.PlaneGeometry(5.4, 1.8), new T.MeshBasicMaterial({
-    map: texture
-  }));
-  m.position.set(x, elevation(x, z) + 4.65, z);
-  m.rotation.y = dir;
-  scene.add(m);
-  const start = pos.length;
-  for (let i of [-1, 1]) box(x + i * 1.72 * cos(dir), 0, z - i * 1.72 * sin(dir) - .1, .11, 4.55, .11,
-    0x758289);
-  box(x, 3.75, z - .08, 5.44, 1.82, .08, 0xadb4b5, -dir);
-  for (let i = start + 1; i < pos.length; i += 3) pos[i] += elevation(x, z)
-}
-signBoard(-653.55, -1080, -.06, ['↑  El Rinconcillo', '←  Centro']);
-signBoard(-642.8, -1247, -.06, ['↑  El Rinconcillo', '←  A-7']);
-scene.add(mesh());

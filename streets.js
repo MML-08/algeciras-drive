@@ -112,6 +112,7 @@ function roadWear(c, s, line) {
 
 function groundDetails(c, x, z, detail) {
   paintWaterfront(c, x, z);
+  paintArriete(c,x,z);
 
   for (const [X, Z, a, count] of parkingLots) {
     if (abs(X - x - 60) > 225 || abs(Z - z - 60) > 225) continue;
@@ -154,8 +155,6 @@ function crossingNear(x, z, d) {
   return pavement.get(key(x, z))?.crossings.some(p => hypot(x - p.x, z - p.z) < d)
 }
 
-zebra(-657.8, -1100, .065, 7.5, 1);
-zebra(-666.3, -1100.56, .065, 7.5, -1);
 zebra(-662.9, -1020, .07, 7.5);
 zebra(-672.4, -1020.65, .07, 7.5);
 zebra(-502, -380, .07, 8.5);
@@ -163,33 +162,6 @@ zebra(-512.7, -380.76, .07, 8.5);
 zebra(-509, -274, .063, 8.66);
 zebra(-520, -274.69, .063, 8.66);
 zebra(-466, 102, -.28, 6.2);
-for (let z = -1280; z < -960; z += 5) {
-  if (z === -1020 || z === -1100) continue;
-  const X = nearest(-645, z).x - 4.25;
-  add(X, z, () => {
-    box(X, 0, z, .97, .21, 5.08, 0xd4ac4b, .071);
-    box(X, .21, z, .78, .024, 5.04, 0x82929a, .071);
-    if (z % 25 === 0 && z !== -1025) {
-      box(X, .19, z, .67, .46, 1.65, 0xac8460, .071);
-      shrub(X, .49, z, .64, .96, true);
-      tuft(X, .54, z - .49, .66);
-      tuft(X, .54, z + .49, .71)
-    }
-  })
-}
-// Median lighting and the raised-crossing warning on the waterfront.
-for (let z = -1075; z >= -1265; z -= 32) {
-  const x = nearest(-645, z).x - 4.25;
-  add(x, z, () => {
-    cylinder(x, z, .2, .092, 9.3, 0x858c8c, 8);
-    for (const side of [-1, 1]) {
-      box(x + side * .82, 9.23, z, 1.7, .11, .105, 0x727d80);
-      box(x + side * 1.52, 9.14, z, .79, .15, .37, 0x566268);
-      box(x + side * 1.52, 9.11, z, .55, .04, .32, 0xd4d8cb)
-    }
-  })
-}
-
 function crossingSign(x, z) {
   const canvas = document.createElement('canvas');
   canvas.width = 256;
@@ -227,7 +199,7 @@ function crossingSign(x, z) {
   sign.position.set(x, elevation(x, z) + 3.36, z + .13);
   scene.add(sign)
 }
-crossingSign(nearest(-645, -1075).x - 4.25, -1075);
+
 // Populate the open slopes as cells stream in. Avoid putting brush on streets.
 function countryside(gx, gz, detail) {
   if (gx > -3850 && gz < 4800 && elevation(gx + 60, gz + 60) < 110) return;

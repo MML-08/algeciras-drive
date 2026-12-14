@@ -20,6 +20,23 @@ with TemporaryDirectory() as isolated, sync_playwright() as pw:
                 if r.url != target.as_uri() and not r.url.startswith(("data:", "blob:")) else None)
     page.goto(target.as_uri())
     page.wait_for_function("typeof renderer !== 'undefined' && renderer.info.render.frame > 0")
+    # Check the offline distant mesh and the deck on the land side of the
+    # balustrade. The 6 m raster previously submerged part of the promenade.
+    assert page.evaluate("""() => {
+        const rock=panoramaLevels[1].attributes.position;
+        let summit=0;
+        for(let i=0;i<rock.count;i++) {
+            if (rock.getX(i)>6750 && rock.getX(i)<10250 && Math.abs(rock.getZ(i))<3150)
+              summit=Math.max(summit,rock.getY(i))
+        }
+        for(const z of [-960,-990,-1010,-1050,-1090,-1140,-1180,-1230]){
+            const x=promenadeAxis(z), shore=wallLine(z);
+            if(Math.abs(elevation(x,z)-elevation(x+11,z))>.18 ||
+               !resolveMove(x+9,z,0,true) || resolveMove(shore+2,z,0,true)) return false
+        }
+        return summit>423 && summit<427 && horizon.geometry===panoramaLevels[1] &&
+               cityOutline.geometry.index.count>25000 && orthophoto.image.width===2181
+    }""")
     assert page.evaluate("near.s.name.includes('Arriete') && !parkedCars.some(c=>c.x < -670 && c.z < -900 && c.z > -1260 && c.x > -713)")
     assert page.evaluate("""() => {
         if (seafrontNorth===seafrontSouth || crossings.length<300) return false;
@@ -51,7 +68,7 @@ with TemporaryDirectory() as isolated, sync_playwright() as pw:
     page.keyboard.press("Escape")
     page.click("#quality")
     page.click("#resume")
-    assert page.evaluate("low && !mode")
+    page.wait_for_function("low && !mode && horizon.geometry===panoramaLevels[0] && !bayTarget")
     page.keyboard.down("w")
     page.wait_for_function("speed > 4")
     print("Moving FPS (Low)",page.evaluate("""async () => {

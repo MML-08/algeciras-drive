@@ -73,7 +73,7 @@ function updateLight(x, z, h) {
   sunlight.lookAt(x, h, z);
   sunlight.updateMatrixWorld();
   lightMatrix.multiplyMatrices(sunlight.projectionMatrix, sunlight.matrixWorldInverse);
-  const omit = [car, sky, horizon, ocean];
+  const omit = [car, sky, horizon, ocean, cityOutline];
   for (const item of omit) item.visible = false;
   scene.overrideMaterial = depthOnly;
   renderer.setRenderTarget(shadowTarget);
@@ -133,6 +133,8 @@ function lightMaterial(mat, kind) {
         float body=length(max(abs(projected)-vec2(.85,1.85),vec2(0.)));
         outgoingLight*=1.-.53*(1.-smoothstep(.12,.28,body))*(1.-shade);
         outgoingLight*=.28+.72*smoothstep(.04,.67,ao);
+        float horizonFade=smoothstep(38.,540.,length(cameraPosition-vStreetPos));
+        outgoingLight=mix(outgoingLight,vec3(.232,.309,.371),.27*horizonFade);
       `:''}
       #include <opaque_fragment>
     `)

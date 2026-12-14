@@ -6,7 +6,7 @@ scene.add(car);
 const reflectionTarget = new T.WebGLCubeRenderTarget(128, {
   minFilter: T.LinearFilter
 });
-const probe = new T.CubeCamera(.35, 2600, reflectionTarget);
+const probe = new T.CubeCamera(.35, 3500, reflectionTarget);
 const finish = new T.ShaderMaterial({
   uniforms: {
     ...sunUniforms,

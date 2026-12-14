@@ -32,7 +32,13 @@ Three.js r160 is distributed under the MIT license in THREE-LICENSE.txt. Barlow 
 
 ## Terrain and visual references
 
-The offline height field is derived from the [Instituto Geográfico Nacional digital terrain service](https://www.ign.es/web/ign/portal/ide-area-nodo-ide-ign) (MDT © IGN, Spain, [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/)), combined with the OSM road and coast data credited above. The combined database is distributed under ODbL. The source tiles are decoded as Terrain-RGB, resampled to a local 6 m grid and smoothed along the road network. The nearby terrain tiles use the same height triangles for rendering and driving. Distant hills have lower resolution. The horizon beyond the local terrain is illustrative.
+The offline height field is derived from the [Instituto Geográfico Nacional digital terrain service](https://www.ign.es/web/ign/portal/ide-area-nodo-ide-ign) (MDT © IGN, Spain, [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/)), combined with the OSM road and coast data credited above. The combined database is distributed under ODbL. The source tiles are decoded as Terrain-RGB, resampled to a local 6 m grid and smoothed along the road network. The nearby terrain tiles use the same height triangles for rendering and driving. The quay along Juan Pérez Arriete is levelled and cut at its retaining wall to preserve the narrow cycleway and promenade.
+
+The local colour reference is adapted from [Ortofotos PNOA Máxima Actualidad](https://pnoa.ign.es/web/portal/pnoa-imagen/ortofotos-pnoa-maxima-actualidad), © Instituto Geográfico Nacional (IGN), Spain, under the [CNIG data licence](https://www.ign.es/resources/licencia/Condiciones_licenciaUso_IGN.pdf) compatible with CC BY 4.0. It is resampled and compressed for the offline terrain. It does not determine road elevations.
+
+The non-playable scenery across the bay and the Strait uses [Copernicus GLO-30](https://dataspace.copernicus.eu/explore-data/data-collections/copernicus-contributing-missions/collections-description/COP-DEM), [SRTM via Mapzen Terrain Tiles](https://registry.opendata.aws/terrain-tiles/) ([source credits](https://github.com/tilezen/joerd/blob/master/docs/attribution.md)) and the IGN grid above. The crest on the eastern shore is scaled to its [published highest point](https://www.visitgibraltar.gi/general-info). The scenery is simplified to two levels of detail. Only Algeciras has playable terrain.
+
+Copernicus attribution for the modified surface, produced using Copernicus WorldDEM-30 © DLR e.V. 2010-2014 and © Airbus Defence and Space GmbH 2014-2018 provided under COPERNICUS by the European Union and ESA; all rights reserved.
 
 The street display shows metres above sea level and an approximate longitudinal grade over 14 m. A positive percentage means uphill in the direction the car faces. Elevation affects acceleration, body attitude and the chase camera. The model uses a single surface for bridges, underpasses and junctions. Exact road engineering profiles, cliff edges and elevations under buildings may differ from reality.
 
@@ -43,6 +49,8 @@ Palette and avenue references include [a Street View capture published by 20minu
 The starting section uses the [municipal photo of the median](https://www.algeciras.es/es/detalle-de-noticia/El-Ayuntamiento-renovara-los-maceteros-de-la-avenida-Juan-Perez-Arriete/), [a view of the shopping centre](https://www.verpueblos.com/andalucia/cadiz/algeciras/foto/1690531/) and [photography of Los Ladrillos](https://www.europasur.es/algeciras/Algeciras-Puerto-proyectan-zona-nautica-playa-Ladrillos_0_1338466478.html) as visual references. The facade, advertising, parking layout, hedge and median are artistic interpretations. Road wear, arrows, signs and parking models are illustrative and do not describe current traffic rules.
 
 The January 2025 Street View reference supplied for El Corte Inglés informed the display windows, taxi rank and clear pavement. The terrace and signs also draw on [the view across the water](https://www.europasur.es/algeciras/corte-ingles-cancer-mama_0_1508849720.html). The frontage has no parking bays or parked vehicle collisions.
+
+The [cycleway and balustrade](https://www.google.com/maps/@?api=1&map_action=pano&viewpoint=36.13951,-5.44732&heading=76&pitch=0&fov=90), [northbound lanes](https://www.google.com/maps/@?api=1&map_action=pano&viewpoint=36.13941,-5.44732&heading=8&pitch=0&fov=90), [ramp](https://www.google.com/maps/@?api=1&map_action=pano&viewpoint=36.14064,-5.44722&heading=351&pitch=0&fov=90) and [approach to the shops](https://www.google.com/maps/@?api=1&map_action=pano&viewpoint=36.13856,-5.44742&heading=336&pitch=0&fov=90) were checked separately. Quay alignments come from OSM. The gantry layout draws on [APM Terminals Algeciras](https://akamai.apmterminals.com/es/algeciras/about/our-terminal) and the [port authority terminal description](https://www.apba.es/uploads/files/informe-impacto-economico/Informe%20Impacto%20Economico%20%28para%20web%29.pdf#page=7). Ships, cargo and machinery are scenery. Their positions do not track real movements.
 
 ## Virgen del Carmen and Llano Amarillo
 
@@ -73,5 +81,7 @@ There is no build step to play. To regenerate city.js on Windows, install Python
 To regenerate heights.js from city.js, install numpy, Pillow, requests and scipy and run python terrain.py. This downloads 63 IGN elevation tiles once and caches them under the system temporary directory. The compressed grid is bundled with the game.
 
 Run `python urban.py` with the same PBF and raw.json after building city.js to refresh urban.js. The script checks geometries against the local roads before overwriting the supplement.
+
+Run `python landform.py` after terrain.py to regenerate landform.js. It downloads two elevation cells, the SRTM tile and the local PNOA colour tiles once to the system temporary directory. The regular standalone build uses only the generated files.
 
 Run python smoke.py with Playwright and Google Chrome installed for a driving, fast travel and graphics smoke test. The printed frame rate is a short local sample while driving along the waterfront.

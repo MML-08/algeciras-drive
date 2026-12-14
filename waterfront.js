@@ -635,40 +635,6 @@ for (const [x, z, a] of [
   }))
 }
 
-// Long-span blue gantries and container stacks on the non-drivable port skyline.
-for (let i = 0; i < 5; i++) {
-  const x = -111 + i * 13,
-    z = -590 + i * 90;
-  localFrame(x, z, 0, () => {
-    const steel = 0x33769a;
-    for (const s of [-1, 1]) {
-      for (const t of [-1, 1]) {
-        box(10 * s, 0, 10 * t, 1.61, 35, 1.44, steel);
-        box(10 * s, .48, 10 * t, 4.6, 2.17, 3.3, 0x29495b);
-        tube([
-          [10 * s, 3, 10 * t],
-          [6 * s, 25, 10 * t],
-          [0, 38, 10 * t]
-        ], .48, steel)
-      }
-      box(0, 32, s * 10, 26, 3.8, 1.49, steel);
-      box(0, 34, s * 9, 1.42, 20, 1.16, steel);
-      tube([
-        [-53, 35, s * 3],
-        [0, 54, s * 9],
-        [29, 35, s * 3]
-      ], .19, 0x354858)
-    }
-    box(-11, 34, 0, 91, 1.64, 6, steel);
-    box(17, 35.6, 0, 17, 5.87, 8.97, 0xe2e4dd);
-    box(-18, 31, 0, 4.6, 3.1, 4, 0xeee9dc);
-    for (let j = 0; j < 7; j++)
-      for (let k = 0; k < 3; k++)
-        box(26, 2.63 * k, j * 3 - 10, 12.1, 2.54, 2.86, pick([0x904637, 0x284f66, 0xbdb9b2, 0x29716a]))
-  })
-}
-scene.add(mesh());
-
 // Covered bus stop and seating where the cycle track meets the bay.
 add(-632, -852, detail => localFrame(-632, -852, .64, () => {
   for (const x of [-3, 0, 3]) box(x, 0, -1, .12, 3, .12, 0x344442);

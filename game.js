@@ -128,6 +128,7 @@ function drive(dt) {
 function render() {
   refresh(x, z);
   const altitude = elevation(x, z);
+  scene.fog.color.setHex(altitude>95 ? 0x929f9d : 0xb8cdd8);
   const pitch = Math.atan(slope(x, z, angle, 2));
   const bank = Math.atan(slope(x, z, angle + PI / 2, 2.4));
   car.position.set(x, altitude + .04, z);
@@ -145,9 +146,9 @@ function render() {
   camera.rotation.order = 'YXZ';
   camera.rotation.set(-[.164, .3, .085][view] - tilt + Math.atan((altitude + height - eye) / dist), -
     camAngle, 0);
-  horizon.position.set(x, altitude * .9, z);
   sky.position.copy(camera.position);
   updateLight(x,z,altitude);
+  updateBay();
   reflectSurroundings();
   renderer.render(scene, camera)
 }
@@ -398,7 +399,7 @@ $('restart').onclick = () => spawn();
 function graphics(isLow) {
   low = isLow;
   lastChunk = null;
-  scene.fog.density = low ? .0036 : .0022;
+  scene.fog.density = low ? .00248 : .0016;
   resize();
   $('quality').textContent = 'Graphics · ' + ['Auto', 'Low', 'High'][quality]
 }

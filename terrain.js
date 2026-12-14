@@ -2,7 +2,7 @@
 // Six-metre nodes in the same east/south coordinate system as city.js.
 const gridWidth = 2181,
   gridDepth = 2521;
-let elevations;
+let elevations, skylineBytes, orthophoto;
 
 function elevation(x, z) {
   const u = Math.max(0, Math.min(gridWidth - 1.001, (x + 10560) / 6));
@@ -23,16 +23,28 @@ function slope(x, z, angle, r = 4) {
     v = -Math.cos(angle) * r;
   return (elevation(x + u, z + v) - elevation(x - u, z - v)) / (2 * r)
 }
-async function boot() {
-  const bytes = Uint8Array.from(atob(reliefData), c => c.charCodeAt(0));
+async function unpack(encoded) {
+  const raw = atob(encoded), bytes = new Uint8Array(raw.length);
+  for (let i=0;i<raw.length;i++) bytes[i]=raw.charCodeAt(i);
   const stream = new Blob([bytes]).stream().pipeThrough(new DecompressionStream('deflate'));
-  elevations = new Int16Array(await new Response(stream).arrayBuffer());
+  return new Response(stream).arrayBuffer()
+}
+
+async function boot() {
+  const [heightBytes, horizonBytes, aerial, materials] = await Promise.all([
+    unpack(reliefData), unpack(bayData), decodePhoto(localPhoto), loadSurfaces()
+  ]);
+  elevations = new Int16Array(heightBytes);
+  skylineBytes = horizonBytes;
+  orthophoto = new THREE.Texture(aerial);
+  orthophoto.flipY = false;
+  orthophoto.needsUpdate = true;
   if (elevations.length !== gridWidth * gridDepth) throw Error('Incomplete elevation grid');
   for (let i = 0; i < elevations.length; i += gridWidth) {
     for (let j = i + 1; j < i + gridWidth; j++) elevations[j] += elevations[j - 1]
   }
-  surfaces=await loadSurfaces();
-  for (const src of ['world.js', 'vegetation.js', 'facades.js', 'landmarks.js', 'boundary.js', 'roam.js', 'streets.js', 'waterfront.js', 'urban.js', 'markings.js', 'paseo.js', 'streetlife.js',
+  surfaces=materials;
+  for (const src of ['world.js', 'panorama.js', 'vegetation.js', 'facades.js', 'landmarks.js', 'boundary.js', 'roam.js', 'streets.js', 'waterfront.js', 'urban.js', 'markings.js', 'paseo.js', 'streetlife.js', 'arriete.js', 'harbour.js',
       'daylight.js','parking.js','coupe.js','game.js'
     ]) await new Promise((resolve, reject) => {
     const script = document.createElement('script');
