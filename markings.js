@@ -38,6 +38,8 @@ function prepareWays() {
     route.oneWay = !!(flags & 16) || route.ring;
     route.lanes = (flags & 7) || (route.w >= 9 ? 2 : 1);
     route.urban = !(flags & 32) || (route.name === 'N-350' && route.parts[0].x < -485);
+    route.country = route.name === 'Avenida de Punta Carnero' ||
+      route.parts[0].x < -4120 || route.parts[0].z > 4870;
     route.path = new Path2D();
     for (const s of route.parts) {
       s.dx = (s.X-s.x) / s.d;
@@ -185,7 +187,7 @@ function placeMarkings() {
     for (const side of [-1,1]) {
       const bays = parkingSide(s, side);
       stripe(s, other, side*(w/2-.35), bays ? [1.45,1.35] : null, .135);
-      if (s.route.urban) curb(s, other, side)
+      if (s.route.urban && !s.route.country) curb(s, other, side)
     }
     const waterfrontRing = s.route.ring && (s.name === 'Glorieta Ave María' ||
       hypot(s.x+506.4,s.z+476.45) < 14);
@@ -201,9 +203,10 @@ function paintStreets(c, tile, x, z, detail) {
   for (const [extra, color] of [
     [3.8, '#c2b198'], [.67, '#aba79c'], [.48, '#d3cbbb'], [.16, '#414141'], [0, '#696969']
   ]) {
-    c.strokeStyle = color;
     for (const path of tile.paths) {
-      c.lineWidth = roadWidth(path)+extra;
+      const shoulder = path.country && extra>.17;
+      c.strokeStyle = shoulder ? (extra>1?'#99896e':'#8c8171') : color;
+      c.lineWidth = roadWidth(path)+(shoulder ? extra*.52 : extra);
       c.stroke(path.path)
     }
   }
