@@ -127,6 +127,7 @@ function drive(dt) {
 
 function render() {
   refresh(x, z);
+  nearbyCars(x,z);
   const altitude = elevation(x, z);
   scene.fog.color.setHex(altitude>95 ? 0x929f9d : 0xb8cdd8);
   const pitch = Math.atan(slope(x, z, angle, 2));

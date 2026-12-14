@@ -1,7 +1,7 @@
 'use strict';
 // An orthographic depth cache follows the car in steps. Only static scenery
 // contributes to the map. Movement within a block reuses the same shadows.
-const sunDir = new T.Vector3(.82, 1, .48).normalize();
+const sunDir = new T.Vector3(.734, .884, .978).normalize();
 const sunlight = new T.OrthographicCamera(-84, 84, 84, -84, 1, 390);
 const depthOnly = new T.MeshDepthMaterial({
   side: T.DoubleSide
@@ -14,7 +14,7 @@ depthOnly.onBeforeCompile = shader => {
   shader.fragmentShader = 'uniform sampler2D leafMask; varying vec2 maskUV;\n' + shader.fragmentShader.replace(
     '#include <clipping_planes_fragment>', `
     #include <clipping_planes_fragment>
-    if(maskUV.x<0. && texture2D(leafMask,vec2(-maskUV.x,maskUV.y)).a<.39) discard;
+    if(maskUV.x<0. && texture2D(leafMask,vec2(-maskUV.x,maskUV.y)).a<.34) discard;
   `);
   shader.vertexShader = 'varying vec2 maskUV;\n' + shader.vertexShader.replace('#include <project_vertex>', `
     maskUV=uv;
@@ -122,17 +122,31 @@ function lightMaterial(mat, kind) {
       vec3 normalW=normalize(cross(dFdx(vStreetPos),dFdy(vStreetPos)));
       float sunlight=max(0.,dot(normalW,sunVector));
       float shade=shelter(vStreetPos,normalW);
-      vec3 ambient=vec3(.46,.52,.62)*(.87+.13*normalW.y);
-      vec3 direct=vec3(.96,.865,.71)*sunlight;
+      vec3 ambient=vec3(.325,.399,.51)*(.85+.15*normalW.y);
+      vec3 direct=vec3(1.237,1.116,.904)*sunlight;
+      ${kind==='foliage'?`
+        // Leaves transmit some light from behind and scatter it through the crown.
+        float backlit=max(0.,dot(-normalW,sunVector));
+        direct+=vec3(.41,.44,.207)*backlit;
+        ambient+=vec3(.061,.074,.037);
+      `:''}
       outgoingLight*=ambient+direct*(1.-shade);
       ${kind==='ground'?`
         vec3 delta=vStreetPos-carOrigin;
         vec2 local=vec2(dot(delta.xz,carHeading.yx),dot(delta.xz,vec2(-carHeading.x,carHeading.y)));
         float ao=length(max(abs(local)-vec2(.73,1.56),vec2(0.)));
-        vec2 projected=local+vec2(dot(vec2(.55,.32),carHeading.yx),dot(vec2(.55,.32),vec2(-carHeading.x,carHeading.y)));
-        float body=length(max(abs(projected)-vec2(.85,1.85),vec2(0.)));
-        outgoingLight*=1.-.53*(1.-smoothstep(.12,.28,body))*(1.-shade);
-        outgoingLight*=.28+.72*smoothstep(.04,.67,ao);
+        vec2 castDir=sunVector.xz/sunVector.y;
+        vec2 shift=vec2(dot(castDir,carHeading.yx),dot(castDir,vec2(-carHeading.x,carHeading.y)));
+        float shell=length(max(abs(local+shift*.65)-vec2(.93,1.962),vec2(0.)));
+        float top=length(max(abs(local+shift*1.22)-vec2(.72,1.12),vec2(0.)));
+        float projected=min(shell,top);
+        float wheel=length(max(abs(abs(local)-vec2(.89,1.355))-vec2(.105,.146),vec2(0.)));
+        outgoingLight*=1.-.65*(1.-smoothstep(.04,.221,projected))*(1.-shade);
+        outgoingLight*=(.19+.81*smoothstep(.05,.69,ao))*(.23+.77*smoothstep(0.,.26,wheel));
+        vec3 viewRay=normalize(vStreetPos-cameraPosition);
+        float sparkle=max(0.,dot(reflect(viewRay,normalW),sunVector));
+        float glint=clamp(diffuseColor.r*6.,.24,1.);
+        outgoingLight+=vec3(.104,.09,.078)*pow(sparkle,13.)*glint*(1.-shade);
         float horizonFade=smoothstep(38.,540.,length(cameraPosition-vStreetPos));
         outgoingLight=mix(outgoingLight,vec3(.232,.309,.371),.27*horizonFade);
       `:''}

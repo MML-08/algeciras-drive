@@ -70,9 +70,9 @@ The offline pack uses [Asphalt 02](https://polyhaven.com/a/asphalt_02), [Rectang
 
 Facade materials include [White Stucco](https://polyhaven.com/a/white_stucco) and [Red Bricks 04](https://polyhaven.com/a/red_bricks_04) from Poly Haven under CC0. They are composited into a shared texture atlas at startup. The balcony depths, awnings and roller shutters draw on [Avenida Virgen del Carmen 75](https://www.idealista.com/maps/algeciras-cadiz/avenida-virgen-del-carmen/75/) and [street-level photography of the avenue](https://www.locales.es/algeciras/venta/local73031). These reference photos are not bundled. Shop names and interiors are fictional.
 
-Vegetation uses [Palm Tree Bark](https://polyhaven.com/a/palm_tree_bark), [Bark Brown 02](https://polyhaven.com/a/bark_brown_02) and [Grass Ground](https://polyhaven.com/a/grass_ground) from Poly Haven under CC0. Branches, fronds, shrubs and grass tufts use seeded procedural geometry and cutout textures. Their placement and species are illustrative. Visual references include [Parque Maria Cristina](https://www.europasur.es/algeciras/Ayuntamiento-parque-Maria-Cristina-inundacion-borrasca-Nelson-video_0_1889811145.html).
+Vegetation uses leaf colour and opacity sheets from [Island Tree 01](https://polyhaven.com/a/island_tree_01) and [Jacaranda Tree](https://polyhaven.com/a/jacaranda_tree), [Palm Tree Bark](https://polyhaven.com/a/palm_tree_bark), [Bark Brown 02](https://polyhaven.com/a/bark_brown_02) and [Grass Ground](https://polyhaven.com/a/grass_ground) from Poly Haven under CC0. Branches, fronds, shrubs and grass tufts use seeded procedural geometry and cutout textures. Their placement and species are illustrative. Visual references include [Parque Maria Cristina](https://www.europasur.es/algeciras/Ayuntamiento-parque-Maria-Cristina-inundacion-borrasca-Nelson-video_0_1889811145.html).
 
-Run `python textures.py` with requests installed to rebuild surfaces.js, masonry.js and flora.js from the Poly Haven API. The game loads the bundled images locally and needs no API access.
+Run `python textures.py` with requests installed to rebuild surfaces.js, masonry.js, leaves.js and flora.js from the Poly Haven API. The game loads the bundled images locally and needs no API access.
 
 ## Development
 
@@ -86,4 +86,4 @@ Run `python urban.py` with the same PBF and raw.json after building city.js to r
 
 Run `python landform.py` after terrain.py to regenerate landform.js. It downloads two elevation cells, the SRTM tile and the local PNOA colour tiles once to the system temporary directory. The regular standalone build uses only the generated files.
 
-Run python smoke.py with Playwright and Google Chrome installed for a driving, fast travel and graphics smoke test. The printed frame rate is a short local sample while driving along the waterfront.
+Run python smoke.py with Playwright and Google Chrome installed for a driving, fast travel and graphics smoke test. The printed frame rate is a short local sample while driving along the waterfront. Run `python benchmark.py` for several repeated camera paths in both graphics modes. Use `--short` for a quicker three-route comparison or `--standalone` for the portable file. These samples include scenery streaming and shader work and vary by computer and browser.

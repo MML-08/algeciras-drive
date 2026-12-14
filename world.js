@@ -285,6 +285,33 @@ function cover(x, z, X, Z, type, item) {
     }
 }
 for (const s of segments) cover(min(s.x, s.X), min(s.z, s.Z), max(s.x, s.X), max(s.z, s.Z), 'streets', s);
+// Only retain references to the original footprints in the tile index.
+// The small static gradients are baked once when a street tile loads.
+for (const [, p] of buildings) {
+  let x=Infinity, z=Infinity, X=-Infinity, Z=-Infinity;
+  for(let i=0;i<p.length;i+=2){
+    x=min(x,p[i]);X=max(X,p[i]);
+    z=min(z,p[i+1]);Z=max(Z,p[i+1])
+  }
+  cover(x,z,X,Z,'shadows',p)
+}
+function shadeWalls(c,tile) {
+  if(!tile?.shadows.length) return;
+  c.save();
+  c.lineJoin='round';
+  c.beginPath();
+  for(const p of tile.shadows){
+    c.moveTo(p[0],p[1]);
+    for(let i=2;i<p.length;i+=2)c.lineTo(p[i],p[i+1]);
+    c.closePath()
+  }
+  for(const [w,color] of [[5.2,'#30343a0e'],[2.62,'#171c2012'],[1.13,'#16191c1e'],[.47,'#181a203a']]){
+    c.lineWidth=w;
+    c.strokeStyle=color;
+    c.stroke()
+  }
+  c.restore()
+}
 for (const [k, p] of areas) {
   let x = Infinity,
     z = Infinity,
@@ -427,6 +454,8 @@ function surfaceTexture(x, z, detail) {
     paintStreets(c, tile, x, z, detail);
   }
   if (!tile) paintWaterfront(c,x,z);
+  if(detail) shadeWalls(c,tile);
+  paintTreeWells(c,detail);
   paintParkedShadows(c, x, z);
   const tex = new T.CanvasTexture(canvas);
   tex.colorSpace = T.SRGBColorSpace;
@@ -601,7 +630,7 @@ function refresh(x, z) {
     let m = mesh();
     m.add(ground(gx, gz, detail));
     flushFronts(m);
-    parkCell(m,id,detail);
+    parkCell(m,id);
     chunks.set(cacheKey, m);
     scene.add(m);
     if (!instant && performance.now() > deadline) break

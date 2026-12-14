@@ -1,9 +1,11 @@
 // Repeated quay furniture and parked vehicles, batched into nearby cells.
 const parkedCars = [];
+const parkedLengths = [3.92, 4.52, 4.32, 4.39, 3.55];
 
 function parked(x, z, a, paint) {
-  const model = floor(abs(sin(x * 13.97 + z * 2.7)) * 1234) % 3;
-  const length = [3.92, 4.52, 4.32][model];
+  const choice = floor(abs(sin(x * 13.97 + z * 2.7)) * 1234);
+  const model = [0, 0, 1, 2, 4, 1, 2, 3, 0, 4, 2][choice%11];
+  const length = parkedLengths[model];
   solidBox(x, z, 1.82, length, a);
   parkedCars.push({
     x,
@@ -14,7 +16,8 @@ function parked(x, z, a, paint) {
     length
   })
 }
-const parkingColors = [0xf1efe4, 0xa3adb0, 0x466280, 0xe9e9e9, 0x8a3031, 0x464b52, 0xcacdd1, 0xedece3];
+const parkingColors = [0xd7d9d4, 0x859195, 0x234467, 0xefece6, 0x8f1819, 0x2d323d, 0xb2b9bc, 0xd7d8d1,
+  0x46494f, 0x5893a8, 0xe3e1dd, 0x293547, 0x9f9e96, 0x3e4b46, 0xbb3232, 0xe6e5e3, 0x202126, 0x7d868f, 0x1d407a];
 const parkingLots = [];
 
 function parkingRow(x, z, a, total) {
@@ -133,6 +136,15 @@ function paintParkedShadows(c, x, z) {
     c.save();
     c.translate(car.x, car.z);
     c.rotate(car.a);
+    for(const side of [-1,1]) for(const end of [-1,1]) {
+      const X=side*.838, Z=end*car.length*.31;
+      const foot=c.createRadialGradient(X,Z,.104,X,Z,.49);
+      foot.addColorStop(0,'#0e1114d9');
+      foot.addColorStop(.48,'#0e101454');
+      foot.addColorStop(1,'#15151900');
+      c.fillStyle=foot;
+      c.fillRect(X-.5,Z-.5,1,1)
+    }
     c.scale(1.37, car.length * .68);
     const shade = c.createRadialGradient(0, 0, .32, 0, 0, 1.12);
     shade.addColorStop(0, '#08090ae0');

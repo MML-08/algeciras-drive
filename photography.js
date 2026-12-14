@@ -60,15 +60,15 @@ async function loadSurfaces() {
     tex.needsUpdate = true;
     return tex
   }));
-  const masonry = await Promise.all(wallAssets.map(decodePhoto));
-  const plants = await Promise.all(plantAssets.map(decodePhoto));
+  const [masonry, plants, leaves] = await Promise.all([wallAssets,plantAssets,leafAssets].map(
+    list => Promise.all(list.map(decodePhoto))));
   const grass = new THREE.Texture(plants.pop());
   grass.wrapS = grass.wrapT = THREE.RepeatWrapping;
   grass.needsUpdate = true;
-  plantAssets.length = 0;
+  plantAssets.length = leafAssets.length = 0;
   wallAssets.length = photoAssets.length = 0;
   return {
-    plants, grass, masonry,
+    plants, grass, masonry, leaves,
     skyMap,
     asphalt,
     pavers
