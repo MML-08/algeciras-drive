@@ -45,7 +45,7 @@ async function boot() {
   }
   surfaces=materials;
   for (const src of ['world.js', 'panorama.js', 'vegetation.js', 'architecture.js', 'facades.js', 'landmarks.js', 'boundary.js', 'roam.js', 'streets.js', 'waterfront.js', 'urban.js', 'markings.js', 'paseo.js', 'streetlife.js', 'arriete.js', 'harbour.js',
-      'daylight.js','motorworks.js','parking.js','coupe.js','game.js'
+      'daylight.js','punta.js','motorworks.js','parking.js','coupe.js','game.js'
     ]) await new Promise((resolve, reject) => {
     const script = document.createElement('script');
     const embedded = document.getElementById('bundle-' + src);
