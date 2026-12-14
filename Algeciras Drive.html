@@ -2158,6 +2158,7 @@ function flushFronts(parent) {
 }
 
 function building(h, p, detail, style) {
+  if (p[0] === 1247.8 && p[1] === 5870.4) return; // Punta Carnero
   if (rinconcilloBuilding(p)) return;
   if ((p[0] === -800.9 && p[1] === 298.9) || (p[0] === -719.3 && p[1] === -198.7)) return;
   if (p[0] === -388.3 && p[1] === 382.9) return;
@@ -3022,6 +3023,7 @@ function countryside(gx, gz, detail) {
       Z = gz + 120 * rand(),
       h = elevation(X, Z);
     if (h < 6 || (nearest(X, Z)?.dist ?? 100) < 10 || !insideTown(X, Z)) continue;
+    if (Z > 5820 && Z < 5920 && puntaCarnero.compound(X,Z)) continue;
     const r = rand(),
       size = .6 + rand() * 1.25;
     if (r > .85 && h < 620) {
@@ -6015,35 +6017,6 @@ const puntaCarnero = (() => {
   for (const p of battery)
     for (let i = 0; i < p.length - 2; i += 2) localObstacle(p.slice(i, i + 4));
 
-  // Replace the generic cadastral volume of the keeper's house.
-  const cadastral = building;
-  building = (h, p, detail, style) => {
-    if (abs(p[0] - 1247.8) < .06 && abs(p[1] - 5870.4) < .06) return;
-    return cadastral(h, p, detail, style)
-  };
-  // Keep the shared rural scatter off the forecourt and out of the house.
-  const scatter = countryside;
-  countryside = (gx, gz, detail) => {
-    const first = fronts.length, uv = frontUV.length, plants = plantFaces.length;
-    scatter(gx, gz, detail);
-    if (gx > 1300 || gx + 120 < 1180 || gz > 5920 || gz + 120 < 5820) return;
-    const kept = [], keptUV = [], keptTint = [];
-    for (let q = first, k = uv; q < fronts.length; q += 18, k += 12) {
-      if (compound(fronts[q], fronts[q + 2])) continue;
-      kept.push(...fronts.slice(q, q + 18));
-      keptUV.push(...frontUV.slice(k, k + 12));
-      keptTint.push(...frontTint.slice(q, q + 18))
-    }
-    fronts.length = first;
-    frontUV.length = uv;
-    frontTint.length = first;
-    plantFaces.length = plants;
-    for (let i = 0; i < kept.length / 3; i++) plantFaces.push(first / 3 + i);
-    fronts.push(...kept);
-    frontUV.push(...keptUV);
-    frontTint.push(...keptTint)
-  };
-
   // The tower is always in the scene so it stands on the skyline from Getares
   // and the bay. Sandstone ashlar, a corbelled gallery and a grey lantern.
   const [tx, tz] = W(tower.u, tower.v);
@@ -6161,7 +6134,7 @@ const puntaCarnero = (() => {
     lantern.userData = { focal: F + glassBase + .9 };
     scene.add(lantern)
   }
-  return { F, lantern, tower: { x: tx, z: tz }, frame: W, toLocal, service }
+  return { F, lantern, compound, tower: { x: tx, z: tz }, frame: W, toLocal, service }
 })();
 
 </script><script type="text/plain" id="bundle-motorworks.js">

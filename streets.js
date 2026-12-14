@@ -221,6 +221,7 @@ function countryside(gx, gz, detail) {
       Z = gz + 120 * rand(),
       h = elevation(X, Z);
     if (h < 6 || (nearest(X, Z)?.dist ?? 100) < 10 || !insideTown(X, Z)) continue;
+    if (Z > 5820 && Z < 5920 && puntaCarnero.compound(X,Z)) continue;
     const r = rand(),
       size = .6 + rand() * 1.25;
     if (r > .85 && h < 620) {
