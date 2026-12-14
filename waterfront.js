@@ -1,4 +1,6 @@
 'use strict';
+// Decals are visible to the driver, but should not cast rectangular shadows.
+camera.layers.enable(2);
 // Local panels use metres and the same orientation as localFrame.
 function waterfrontLabel(x, z, a, u, y, v, w, h, text, color, style = 'bold', back = null) {
   const sheet = document.createElement('canvas');
@@ -9,7 +11,9 @@ function waterfrontLabel(x, z, a, u, y, v, w, h, text, color, style = 'bold', ba
     c.fillStyle = back;
     c.fillRect(0, 0, sheet.width, 192)
   }
-  c.font = style + ' 150px ' + (style.includes('italic') ? 'Georgia' : 'Arial');
+  const script = text === 'El Corte Inglés';
+  c.font = script ? 'bold 139px "Segoe Script", "Brush Script MT", Georgia' :
+    style + ' 150px Arial';
   c.textAlign = 'center';
   c.textBaseline = 'middle';
   c.shadowColor = '#17232f99';
@@ -28,48 +32,48 @@ function waterfrontLabel(x, z, a, u, y, v, w, h, text, color, style = 'bold', ba
   }));
   label.rotation.y = -a;
   label.position.set(x + u * cos(a) - v * sin(a), elevation(x, z) + y, z + u * sin(a) + v * cos(a));
+  label.layers.set(2);
   scene.add(label)
 }
 
 const mallFrame = [-754, -999, -1.55];
 
 function mallGlass(x, y, z, w, h, panes, levels) {
-  const step = w / panes;
-  for (let i = 0; i < panes; i++) {
-    const X = x - w / 2 + (i + .5) * step;
-    const base = [0x174151, 0x1b4658, 0x204857, 0x1e4551][i % 4];
-    for (let j = 0; j < levels; j++) {
-      const lo = y + j * h / levels,
-        hi = lo + h / levels;
-      quad([X - step / 2, lo, z], [X + step / 2, lo, z], [X + step / 2, hi, z], [X - step / 2, hi, z], base,
-        .84 + .15 * j)
-    }
-    box(X - step / 2, y, z + .04, .05, h, .07, 0x384f56)
-  }
-  for (let j = 0; j <= levels; j++) box(x, y + j * h / levels, z + .05, w, .065, .09, 0x39474a)
+  // Use pairs of glazing units per atlas tile and a continuous cap flashing.
+  panel(x, y, z, w, h, h >= 5 ? 82 : 83, panes / 2, levels / 2);
+  box(x, y + h, z + .04, w, .069, .084, 0x344953);
+  box(x, y, z + .04, w, .065, .088, 0x334247)
 }
 
 add(-754, -999, detail => localFrame(...mallFrame, () => {
   const white = 0xe6e4df;
   box(0, 0, -6, 96, 21, 48, white);
+  for (const s of [-1, 1]) localFrame(s * 48.055, 0, -s * PI * .5, () => {
+    panel(s * 6, 0, 0, 48, 21, 80, 14, 6);
+    panel(s * 19, .45, .05, 12, 16, 88, 3, 5)
+  });
   box(0, 20.8, -6, 93, 2.38, 46, 0x343936);
   for (const s of [-1, 1]) {
     box(s * 22.4, 0, 21, 19.7, 20.7, 8, white);
-    mallGlass(s * 23.5, 4.2, 25.08, 17, 15.2, 10, 7);
+    panel(s * 22.4, .05, 25.04, 19.7, 20.65, 80, 6, 6);
+    mallGlass(s * 23.5, 4.2, 25.11, 17, 15.2, 10, 10);
     box(s * 40, 0, 16, 16, 21.9, 12, white);
-    panel(s * 40, 0, 22.07, 16, 21.9, 54, 4, 5);
+    panel(s * 40, 0, 22.07, 16, 21.9, 80, 4, 6);
     mallGlass(s * 40, 15.1, 22.16, 15.8, 2.45, 9, 2);
     for (let j = 0; j < 5; j++) {
       box(s * 13.9, 4.5 + j * 3.1, 25.7, 2.65, .18, 4, white);
       box(s * 32.3, 4.5 + j * 3.1, 24.3, 2.75, .18, 4.6, white)
     }
     box(s * 34, 0, 25.6, 28, 4.7, 5.3, 0xb6b8b2);
-    panel(s * 34, 0, 28.28, 28, 4.7, 54, 8, 1);
+    panel(s * 34, 0, 28.28, 28, 4.7, 80, 8, 1);
     for (let i = 0; i < 4; i++) mallGlass(s * (22.7 + i * 6.4), .45, 28.34, 4.8, 3.54, 3, 1)
   }
   box(0, 0, 24, 26, 26, 15, white);
-  panel(0, 0, 31.54, 26, 26, 54, 8, 7);
-  mallGlass(7.98, 5.4, 31.66, 1.81, 14.9, 2, 7);
+  panel(0, 0, 31.54, 26, 26, 80, 7, 7);
+  for (const s of [-1, 1]) localFrame(s * 13.03, 24, -s * PI / 2, () => {
+    panel(0, 0, 0, 15, 26, 80, 4, 7)
+  });
+  mallGlass(7.98, 5.4, 31.66, 2.12, 14.9, 2, 10);
   box(-2.2, 10.6, 31.67, 7.11, 9.81, .22, 0x777e81);
   panel(-2.2, 10.76, 31.81, 6.81, 9.47, 55);
   for (let i = -1; i <= 1; i++) box(-2.2 + i * 3, 10.31, 32, .24, .21, .53, 0x41494b);
@@ -92,39 +96,81 @@ waterfrontLabel(...mallFrame, -6, 3.7, 31.91, 7, 1.61, 'El Corte Inglés', '#f4f
 
 // Continuous shopfront, upper dining terrace and taxi rank on Pérez Arriete.
 const terrace = [-697, -996, -1.48];
-solidBox(...terrace.slice(0, 2), 58, 13, terrace[2]);
-add(-697, -996, detail => localFrame(...terrace, () => {
-  const stone = 0xb5b3ab;
-  box(0, 0, -6, 35.6, 4.22, 24, stone);
-  box(0, 0, -11, 58, 4.22, 14, stone);
-  box(0, 4.17, -6, 36, 1.36, 25, 0xaaa99f);
-  box(0, 5.51, -6, 36, .15, 25.32, 0xdeddd5);
-  mallGlass(0, .54, 6.11, 35.6, 3.54, 24, 1);
-  for (let i = -4; i <= 4; i++) {
-    if (i % 2 === 0) panel(i * 3.89, .59, 6.22, 3.81, 3.43, 55);
-    else {
-      mallGlass(i * 3.89, .59, 6.22, 3.81, 3.43, 3, 2);
-      panel(i * 3.89, 1.51, 6.32, 2.1, 1.28, 55)
-    }
-    box(i * 3.89 - 1.94, .5, 6.24, .105, 3.64, .09, 0x161e23)
+// The retaining walls meet pavement level, several metres below the rear mall.
+solidBox(-707.6, -999.6, 87.6, 33.4, terrace[2]);
+const terraceFoot = elevation(-690, -996) - elevation(-697, -996);
+add(-690, -996, detail => localFrame(...terrace, () => {
+  const stone = 0xb9b8b2, grey = 0x898783;
+  box(0, 0, -16.22, 81, 5.57, 23.8, stone);
+  box(0, 0, 3.46, 35.6, 4.14, 5.13, stone);
+  box(0, 4.14, -10.9, 35.8, 1.52, 34.89, 0x9b9b96);
+  box(0, 5.61, -10.9, 35.91, .126, 35.1, 0xdeddd5);
+  panel(0, 4.14, 6.615, 35.91, 1.45, 81, 13);
+  panel(0, .035, 6.052, 35.6, .48, 81, 14);
+  box(0, .43, 6.07, 35.51, 3.7, .103, 0x202929);
+  const windows = [87, 84, 85, 87, 84, 85, 86, 87, 85];
+  for (let i = 0; i < windows.length; i++) {
+    panel((i - 4) * 3.91, .45, 6.16, 3.89, 3.53, windows[i]);
+    box((i - 4.5) * 3.91, .42, 6.2, .08, 3.68, .096, 0x142127)
   }
+  // The two street entrances are flanked by stairs on both sides.
   for (const s of [-1, 1]) {
-    box(s * 25, 0, 1.5, 8, 7.66, 10.2, 0xe3e2dd);
-    mallGlass(s * 25, .14, 6.69, 6.52, 3.31, 5, 1);
-    for (let i = -2; i <= 2; i++) {
-      const u = s * 25 + i * 1.22;
-      box(u, .12, 6.78, .086, 3.32, .132, 0x263031);
-      box(u, .95, 6.84, .041, .72, .063, 0xd1c4ad)
+    const u = s * 25;
+    box(u, 0, .97, 8.53, 7.94, 10.77, 0xdee0dd);
+    panel(u, .02, 6.39, 8.55, 7.92, 80, 3, 3);
+    box(u, .02, 6.42, 6.16, 6.52, .15, 0x343b3c);
+    mallGlass(u, .08, 6.548, 6.02, 3.32, 6, 2);
+    mallGlass(u, 4.62, 6.546, 6.04, 1.85, 4, 1);
+    for (let i = -3; i <= 3; i++) {
+      const t = u + i;
+      box(t, .07, 6.63, .078, 3.32, .127, 0x283434);
+      if (abs(i) < 3) box(t, .93, 6.72, .041, .72, .063, 0xcac0ae)
     }
-    for (const y of [.23, 2.77, 3.32]) box(s * 25, y, 6.78, 6.5, .087, .11, 0x283232);
-    mallGlass(s * 25, 4.64, 6.69, 6.49, 2.14, 3, 1);
-    box(s * 25, 3.54, 6.73, 6.83, 1.06, .3, 0x272d2c);
-    for (let i = 0; i < 30; i++) box(s * 19.4, .15 + i * .18, 6.52 - i * .31, 2.74, .19, .32,
-      0xd5d3c9);
-    for (let j = 0; j < 2; j++) box(s * (17.92 + j * 2.83), 0, 6.42, .25, 5.58, .33, 0x8c8a83)
+    for (const y of [.23, 2.86, 3.3]) box(u, y, 6.64, 6.06, .084, .094, 0x2a3432);
+    box(u, 3.43, 6.6, 6.19, 1.15, .41, 0xa39f96);
+    for (const side of [-1, 1]) {
+      const t = u + side * 5.72;
+      for (let i = 0; i < 31; i++) {
+        const h = .073 + i * .179, z = 6.47 - i * .308;
+        quad([t - 1.41, h, z], [t + 1.41, h, z], [t + 1.41, h + .18, z], [t - 1.41, h + .18, z], 0x6a6661);
+        quad([t - 1.41, h + .18, z], [t + 1.41, h + .18, z], [t + 1.41, h + .18, z - .309],
+          [t - 1.41, h + .18, z - .309], 0xb9b7ac)
+      }
+      if (detail) {
+        for (const edge of [-1, 1]) {
+          const X = t + edge * 1.27;
+          tube([[X, .96, 6.34], [X, 6.43, -3.08]], .047, 0x4a4b47);
+          for (let i = 0; i < 5; i++)
+            cylinder(X, 6.34 - i * 2.34, .18 + 1.34 * i, .034, .9, 0x626664, 5)
+        }
+      }
+    }
+    const length = s < 0 ? 8.64 : 14.4, outer = 32.16 + length, mid = s * (32.16 + length * .5);
+    box(mid, 0, -11.12, length, 5.63, 34.4, stone);
+    panel(mid, .08, 6.145, length, 5.55, 80, Math.round(length / 3), 2);
+    panel(mid, 4.12, 6.211, length, 1.51, 81, Math.round(length / 2.9));
+    box(mid, 4.04, 6.3, length + .13, .13, .65, grey);
+    box(mid, 5.62, 6.24, length + .15, .12, .58, 0xdeddd5);
+    if (s < 0) {
+      panel(-34.8, .91, 6.21, 1.54, 2.61, 89);
+      panel(-37.1, .91, 6.21, 1.54, 2.61, 90)
+    } else panel(44.2, 2.08, 6.23, 2.04, 1.58, 88);
+    localFrame(s * (outer + .06), -11.12, -s * PI / 2, () => {
+      panel(0, .01, 0, 34.4, 5.58, 81, 12, 2);
+      panel(0, 5.7, 0, 34.4, .94, 91, 8);
+      for (const y of [5.82, 6.22, 6.7]) box(0, y, 0, 34.56, .066, .116, 0x777e7a)
+    });
+    box(mid, 5.63, .58, 5.47, 2.88, 5.26, 0x858276);
+    panel(mid, 6, 3.24, 5.47, 2.44, 88, 2);
+    box(mid, 8.48, .58, 5.78, .23, 5.45, 0xa9a796);
+    panel(mid, 5.7, 6.29, length, .94, 91, Math.round(length / 2.9));
+    for (const y of [5.82, 6.22, 6.7]) box(mid, y, 6.31, length, .068, .081, 0x6e7979);
+    if (detail) for (let k = -3; k <= 3; k++)
+      cylinder(u + k * 1.4, 8.76, 0, .094, .76, 0x88867d, 8)
   }
-  for (let i = -20; i <= 20; i += 2) box(i, 5.64, 6.26, .069, 1.08, .06, 0x55636a);
-  for (let y of [5.82, 6.22, 6.66]) box(0, y, 6.32, 41, .068, .07, 0x616d70);
+  panel(0, 5.7, 6.31, 35.85, .96, 91, 9);
+  for (let i = -18; i <= 18; i += 2) box(i, 5.64, 6.35, .069, 1.08, .069, 0x606b6e);
+  for (let y of [5.82, 6.22, 6.66]) box(0, y, 6.39, 36.1, .068, .07, 0x717e7e);
   for (const x of [-12, -6, 0, 6, 12]) {
     for (const z of [-3, 4]) box(x, 5.6, z, .14, 3.4, .14, 0xe7e6dc);
     box(x, 8.94, .5, .16, .17, 7.4, 0xf5f2ea);
@@ -143,13 +189,13 @@ add(-697, -996, detail => localFrame(...terrace, () => {
     palm(i, 2.4, 4.8);
     for (let k = start + 1; k < fronts.length; k += 3) fronts[k] += 6.35
   }
-  for (const x of [-11, 9]) {
+  for (const x of [-35, -11, 9, 36]) {
     box(x, .38, 8.3, 3.6, .19, .61, 0xafaba5);
     for (const t of [-1, 1]) box(x + t, 0, 8.3, .22, .38, .55, stone)
   }
 }));
 for (const s of [-1, 1]) {
-  waterfrontLabel(...terrace, s * 25, 4.06, 6.93, 6.42, 1.04, 'El Corte Inglés', '#00664b', 'italic bold',
+  waterfrontLabel(...terrace, s * 25, 4.03 + terraceFoot, 6.93, 4.83, 1.04, 'El Corte Inglés', '#00664b', 'italic bold',
     '#f4f3e8');
   const z = -996 + s * 14,
     x = -685 - (z + 996) * .09;
@@ -603,7 +649,7 @@ add(-703, -914, detail => localFrame(-703, -914, .08, () => {
 }));
 add(-754, -999, () => localFrame(...mallFrame, () => {
   localFrame(-48.72, 0, -.5 * PI, () => {
-    panel(0, 0, 0, 36, 19.5, 54, 9, 5);
+    panel(0, 0, 0, 36, 19.5, 80, 9, 5);
     mallGlass(-5, 5, .12, 15.2, 12.8, 10, 6)
   })
 }));

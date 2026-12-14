@@ -1289,6 +1289,239 @@ function palm(x, z, h = 8) {
   }
 }
 
+</script><script type="text/plain" id="bundle-architecture.js">
+'use strict';
+// A second atlas for the waterfront buildings. 8 × 4 bays. The glass finish
+// and the position of individual roller blinds are evaluated in facades.js.
+const districtProbe = {value: null}, districtReflect = {value: false};
+
+function districtMaterials() {
+  const tile = 256, atlas = document.createElement('canvas');
+  atlas.width = tile * 8;
+  atlas.height = tile * 4;
+  const g = atlas.getContext('2d');
+  // Do not change the seed used by the rest of the town.
+  let s = 1936;
+  const random = () => (s = Math.imul(s, 1664525) + 1013904223 >>> 0) / 4294967296;
+  const fill = (x, y, w, h, color) => {
+    g.fillStyle = color;
+    g.fillRect(x, y, w, h)
+  };
+  const fade = (x, y, w, h, first, last, side = false) => {
+    const grad = g.createLinearGradient(x, y, x + (side ? w : 0), y + (side ? 0 : h));
+    grad.addColorStop(0, first);
+    grad.addColorStop(1, last);
+    fill(x, y, w, h, grad)
+  };
+  const title = (str, x, y, width, size, color, face = 'bold') => {
+    g.fillStyle = color;
+    g.font = face + ' ' + size + 'px Arial';
+    g.textAlign = 'center';
+    g.fillText(str, x, y, width)
+  };
+  const wall = (base, brick = false) => {
+    fill(0, 0, 256, 256, base);
+    g.save();
+    g.globalAlpha = brick ? .34 : .44;
+    g.globalCompositeOperation = brick ? 'source-over' : 'multiply';
+    g.drawImage(surfaces.masonry[brick ? 1 : 0], 0, 0, 256, 256);
+    g.restore()
+  };
+  const windowFrame = (x, y, w, h, n, frame = '#e9e9df', cross = .64) => {
+    fill(x - 5, y - 5, w + 10, h + 13, '#392d25a8');
+    fill(x - 3, y - 3, w + 6, h + 6, '#383432');
+    for (let i = 0; i < n; i++) {
+      const u = x + w * i / n, d = w / n;
+      fade(u, y, d, h, '#192127', '#698392');
+      if (random() < .51) {
+        const extent = random() * d;
+        for (let j = 0; j < extent; j += 3)
+          fill(u + j, y, 3, h, 'rgba(204,199,179,' + (.18 + .33 * random()) + ')')
+      }
+      fill(u + 1, y + 2, 4, h, '#1a1b1a');
+      fill(u - 1, y, 4, h, frame);
+      fill(u + d - 1, y, 3, h, frame)
+    }
+    if (cross) {
+      fill(x, y + h * cross + 1, w, 5, '#354040');
+      fill(x, y + h * cross, w, 3, frame)
+    }
+    fill(x, y, w, 4, frame);
+    fill(x, y + h - 4, w, 4, frame);
+    fill(x - 7, y + h + 1, w + 14, 4, '#e4dfd4');
+    fade(x, y, w, 21, '#30261fc5', '#28232200')
+  };
+  for (let id = 80; id < 112; id++) {
+    g.save();
+    g.translate((id % 8) * tile, floor((id - 80) / 8) * tile);
+    g.beginPath();
+    g.rect(0, 0, tile, tile);
+    g.clip();
+    if (id === 80 || id === 81) {
+      const dark = id === 81;
+      wall(dark ? '#a7a49f' : '#e5e6e3');
+      // Polished grey aggregate on the street and paler stone on the tower.
+      for (let j = 0; j < (dark ? 12200 : 3100); j++)
+        fill(256 * random(), 256 * random(), 2.8 * random(), 1 + 1.6 * random(),
+          random() < .5 ? '#1b1c2221' : '#f5f4ed36');
+      for (let y = 0; y < 256; y += dark ? 128 : 64) {
+        for (let x = 0; x < 256; x += dark ? 128 : 64) {
+          const d = dark ? 128 : 64;
+          fill(x, y, d, d, 'rgba(73,68,61,' + random() * .08 + ')');
+          fill(x, y, d, 1.2, '#4e4e504f');
+          fill(x, y, 1.2, d, '#464a5043');
+          fill(x, y + 1, d, 1, '#ffffff36');
+          fade(x + 2, y + 1, 5, d * .48, '#433f3215', '#433f3200')
+        }
+      }
+    } else if (id === 82 || id === 83) {
+      fade(0, 0, 256, 256, id === 82 ? '#102f49' : '#172526', id === 82 ? '#1a5067' : '#2c4951');
+      for (let x = 0; x < 256; x += 128) {
+        fill(x, 0, 5, 256, '#15212a');
+        fill(x + 4, 0, 1, 256, '#4a666b');
+        fill(x + 5, 8, 120, 241, x ? '#40647215' : '#0000000f')
+      }
+      for (let y = 0; y < 256; y += 128) {
+        fill(0, y, 256, 6, '#15262e');
+        fill(0, y + 6, 256, 1, '#567078');
+        fade(0, y + 7, 256, 11, '#0f0d115c', '#00000000')
+      }
+    } else if (id >= 84 && id <= 87) {
+      const red = id === 84 || id === 86;
+      fade(0, 0, 256, 256, '#151c1f', '#3e5a62');
+      // A window display has an interior light strip, glass, rail and a low sill.
+      fill(5, 11, 246, 224, red ? '#a71524' : '#8ca5a7');
+      if (id === 84) {
+        fade(0, 16, 256, 159, '#6f011e97', '#e33e4818');
+        title('Las', 62, 114, 54, 29, '#ffffff');
+        title('rebajas', 128, 158, 234, 58, '#fffdf8');
+        title('El Corte Inglés', 203, 222, 75, 12, '#ffffff', 'italic bold')
+      } else if (id === 86) {
+        fade(3, 10, 248, 219, '#4e142980', '#f1454b49', true);
+        title('hasta', 70, 95, 55, 17, '#ffefeb');
+        title('−50%', 128, 164, 200, 74, '#fff5e8');
+        title('en una selección de artículos', 128, 182, 180, 10, '#fff2e1')
+      } else {
+        for (let k = 0; k < 10; k++) {
+          const x = 20 + k * 23, y = 37 + random() * 40;
+          fill(x, y, 14, 129 - y, k % 3 ? '#32474b55' : '#eee5ce39')
+        }
+        fade(6, 11, 244, 208, '#6899a947', '#ffffff35');
+        if (id === 85) {
+          fill(88, 98, 80, 57, '#b21727');
+          title('rebajas', 128, 132, 70, 19, '#fff7eb')
+        } else {
+          title('El Corte Inglés', 126, 149, 194, 28, '#edf0e7', 'italic bold')
+        }
+        fill(6, 185, 244, 35, '#3452582f')
+      }
+      for (const x of [19, 83, 171, 235]) {
+        fill(x - 6, 12, 12, 2, '#ffebc5');
+        fade(x - 8, 12, 16, 25, '#fff2ba6c', '#fff4b500')
+      }
+      fill(0, 0, 256, 7, '#121e22');
+      fill(0, 235, 256, 5, '#101f25');
+      fill(0, 240, 256, 16, '#837e73');
+      fill(126, 0, 2, 236, '#212321a1');
+      fill(128, 0, 1, 236, '#e4f3ef88');
+      fill(0, 46, 256, 2, '#e2e8de45');
+      fade(0, 8, 256, 49, '#090e13a4', '#04080b00')
+    } else if (id === 88) {
+      fill(0, 0, 256, 256, '#192525');
+      for (let j = 0; j < 256; j += 8) fade(0, j, 256, 5, '#556261', '#27302d');
+      for (let j = 0; j < 256; j += 64) fill(j, 0, 4, 256, '#161b19')
+    } else if (id === 89 || id === 90) {
+      wall('#aaa69d');
+      fill(22, 17, 214, 224, '#423f38');
+      fill(25, 20, 208, 218, '#d4d1c6');
+      fade(30, 25, 198, 208, id === 89 ? '#8e6760' : '#8ab3b3', id === 89 ? '#382124' : '#1a444c');
+      for (let t = 0; t < 5; t++) {
+        g.beginPath();
+        g.ellipse(70 + 32 * t, 207 - 16 * t, 28, 93, -1.03 + t * .6, 0, 2 * PI);
+        g.fillStyle = t % 2 ? '#f0d9b866' : '#76806885';
+        g.fill()
+      }
+      title(id === 89 ? 'MODA' : 'HOGAR', 127, 79, 163, 37, '#f4f0e5');
+      title('El Corte Inglés', 127, 216, 113, 15, '#faf8e9', 'italic bold')
+    } else if (id === 91) {
+      fade(0, 0, 256, 256, '#849c9d', '#b6c3bd');
+      for (let x = 0; x < 256; x += 128) {
+        fill(x, 0, 4, 256, '#4a5354');
+        fill(x + 4, 0, 2, 256, '#b4c6c6')
+      }
+      fill(0, 0, 256, 10, '#573f37');
+      fill(0, 9, 256, 3, '#d4cbc5');
+      fill(0, 248, 256, 8, '#5e5147')
+    } else if (id <= 99) {
+      const brick = [92, 95, 96].includes(id);
+      wall(brick ? '#b9674a' : id === 94 ? '#d9dce0' : '#eee1cd', brick);
+      if (id === 92) windowFrame(50, 50, 156, 137, 3);
+      if (id === 93 || id === 94) windowFrame(18, 53, 220, 136, 4);
+      if (id === 95) windowFrame(88, 62, 80, 113, 2);
+      if (id === 97) windowFrame(25, 28, 206, 214, 3);
+      if (id === 98) windowFrame(64, 59, 128, 123, 2);
+      if (id === 97) {
+        fade(0, 0, 256, 236, '#180e09c0', '#0f181842');
+        fade(0, 0, 53, 256, '#1e18188c', '#1e181800', true)
+      }
+      fade(0, 0, 256, 20, '#30251c2a', '#27252500')
+    } else if (id === 100 || id === 101 || id === 102 || id === 103) {
+      const office = id < 102;
+      wall('#bab8ae');
+      windowFrame(7, 11, 242, 232, office ? 5 : 3, office ? '#d5d5cd' : '#354343', office ? .68 : 0);
+      if (id === 101) fill(7, 11, 242, 232, '#6695697f');
+      if (id === 102) fill(8, 11, 240, 231, '#a0d4dcbd');
+      if (id === 103) {
+        fill(7, 11, 242, 232, '#161515ab');
+        for (let y = 45; y < 247; y += 72) fill(5, y, 247, 3, '#676468')
+      }
+    } else if (id === 104) {
+      fill(0, 0, 256, 256, '#164275');
+      for (let x = 0; x < 256; x += 16) {
+        for (let y = 0; y < 256; y += 32) {
+          const t = random();
+          fill(x, y, 16, 32, t < .17 ? '#c1d5df' : t < .46 ? '#244985' : t < .64 ? '#1a3562' : '#4372aa')
+        }
+        fill(x + 1, 0, 1, 256, '#e3e3db80');
+        fill(x + 15, 0, 1, 256, '#0f223b85')
+      }
+    } else if (id >= 105 && id <= 108) {
+      const clinic = id < 107;
+      fade(0, 0, 256, 256, clinic ? '#466065' : '#f9f9ef', clinic ? '#a9bdbe' : '#cdd2d0');
+      if (clinic) {
+        for (let i = 0; i < 3; i++) {
+          const x = i * 84;
+          fill(x, 0, 3, 256, '#122832');
+          fill(x + 3, 162, 81, 93, '#9cc3c9');
+          fill(x + 4, 49, 79, 110, i === 1 ? '#889ca5' : '#e8ede8');
+          for (let j = 0; j < 6; j++)
+            fill(x + 7 + 11 * j, 112 - 7 * j, 17, 44 + 7 * j, j % 3 === 1 ? '#175a5680' : '#102e5399')
+        }
+        title('MEDIHAUS', 128, 199, 100, 19, '#ecf1e7')
+      } else {
+        fill(0, 180, 256, 76, '#b93435');
+        title('Servicios', 124, 80, 160, 29, '#a1333c');
+        title('profesionales', 124, 113, 180, 19, '#54565d');
+        title('ALGECIRAS', 128, 216, 180, 24, '#ede9da')
+      }
+      fade(0, 0, 256, 29, '#15161a77', '#271d1900')
+    } else {
+      wall(id === 109 ? '#e5e3d9' : '#d6c6b7');
+      if (id === 110) {
+        for (let x = 0; x < 256; x += 52)
+          windowFrame(x + 3, 44, 44, 132, 1, '#a1a198', 0)
+      }
+      if (id === 111) windowFrame(28, 41, 200, 129, 3, '#aeb0ac')
+    }
+    g.restore()
+  }
+  const texture = new T.CanvasTexture(atlas);
+  texture.colorSpace = T.SRGBColorSpace;
+  texture.flipY = false;
+  texture.anisotropy = 4;
+  return texture
+}
+
 </script><script type="text/plain" id="bundle-facades.js">
 // One locally drawn texture sheet for the entire municipality. Each 256 px
 // panel spans one storey and one bay. No per-window meshes or network requests.
@@ -1546,11 +1779,30 @@ function makeFronts() {
     side: T.DoubleSide,
     vertexColors: true
   });
+  const district = districtMaterials();
   mat.onBeforeCompile = shader => {
     shader.uniforms.streetSky = {
       value: surfaces.skyMap
     };
-    shader.fragmentShader = 'uniform sampler2D streetSky;\n' + shader.fragmentShader.replace(
+    shader.uniforms.districtAtlas = {value: district};
+    shader.uniforms.districtView = districtProbe;
+    shader.uniforms.localGlass = districtReflect;
+    shader.fragmentShader = `
+      uniform sampler2D streetSky,districtAtlas;
+      uniform samplerCube districtView;
+      uniform bool localGlass;
+      vec3 reflectedStreet(vec3 dir) {
+        vec3 env=vec3(.085,.116,.14);
+        if(localGlass){
+          env=textureCube(districtView,dir).rgb;
+        }else{
+          vec2 uv=vec2(atan(dir.z,dir.x)*.15915494+.5,acos(clamp(dir.y,0.,1.))*.63661977);
+          vec3 sky=texture2D(streetSky,uv).rgb;
+          env=mix(env,sky*sky,smoothstep(-.19,.25,dir.y));
+        }
+        return env;
+      }
+    ` + shader.fragmentShader.replace(
       '#include <map_fragment>', `
       float cell=floor(vMapUv.x/128.);
       float bay=floor(mod(vMapUv.x,128.));
@@ -1568,7 +1820,45 @@ function makeFronts() {
       vec3 normal=normalize(cross(dFdx(vStreetPos),dFdy(vStreetPos)));
       vec3 viewDir=normalize(vStreetPos-cameraPosition);
       float blur=max(length(dx),length(dy));
-      if(cell>=65.){
+      if(cell>=80.){
+        vec2 scale=vec2(.125,.25);
+        vec2 slot=vec2(mod(cell-80.,8.),floor((cell-80.)/8.));
+        base=textureGrad(districtAtlas,(slot+.006+.988*p)*scale,dx*scale*.988,dy*scale*.988).rgb;
+        vec3 R=reflect(viewDir,normal);
+        float fresnel=pow(1.-clamp(abs(dot(viewDir,normal)),0.,1.),3.);
+        if(cell==82. || cell==83.){
+          vec2 pane=fract(p*2.);
+          if(pane.x>.04 && pane.y>.04){
+            float tint=fract(dot(floor(vMapUv*2.),vec2(.732,.219)));
+            R.y+=(tint-.5)*.032;
+            vec3 env=reflectedStreet(R);
+            base=mix(base,env*vec3(.112,.341,.606),.21+.13*tint+.22*fresnel);
+            base*=.77+.34*tint;
+          }else{
+            base=vec3(.012,.026,.043);
+          }
+        }else if((cell>=84. && cell<=87.) || cell==91. || (cell>=100. && cell<=103.) ||
+                 (cell>=105. && cell<=108.)){
+          float degree=cell==84. || cell==86. ? .11 : .24;
+          base=mix(base,reflectedStreet(R)*vec3(.82,.94,1.),degree+.31*fresnel);
+        }else if((cell>=92. && cell<=95.) || cell==98.){
+          vec4 region=cell==92.?vec4(50.,50.,156.,137.):cell==95.?vec4(88.,62.,80.,113.):
+                      cell==98.?vec4(64.,59.,128.,123.):vec4(18.,53.,220.,136.);
+          vec2 q=(p*256.-region.xy)/region.zw;
+          if(min(q.x,q.y)>0. && max(q.x,q.y)<1.){
+            vec3 key=fract(vec3(bay,floor(vMapUv.y),cell)*vec3(.153,.111,.197));
+            key+=dot(key,key.yxz+25.53);
+            float val=fract((key.x+key.y)*key.z);
+            float curtain=val<.33?-.1:val>.71?1.01:.06+.9*fract(val*17.);
+            if(q.y<curtain){
+              float slat=fract(q.y*region.w*.25);
+              float shade=mix(smoothstep(0.,.34,slat),.82,smoothstep(.002,.014,blur));
+              base=mix(vec3(.34,.32,.29),vec3(.89,.88,.84),shade)*(.82+.18*val);
+              if(curtain-q.y<.021)base*=.49;
+            }else if(max(base.r,base.g)<.35) base=mix(base,reflectedStreet(R),.13+.2*fresnel);
+          }
+        }
+      }else if(cell>=65.){
         vec3 fabric=cell==65.?vec3(.127,.249,.179):vec3(.45,.24,.093);
         base=mix(fabric,vec3(.86,.8,.67),step(.5,fract(p.x*13.)));
       }else if(cell==61. && fract(p.x*4.)>.045 && fract(p.y*2.)>.025){
@@ -1641,7 +1931,8 @@ let fronts = [],
   frontTint = [];
 
 function front(a, b, c, d, cell, cols, rows, light, reverse = false) {
-  const u = cell * 128,
+  const variant = cell >= 92 && cell <= 98 ? floor(abs(13*a[0]+23*a[1]+19*a[2]))%53 : 0;
+  const u = cell * 128 + variant,
     l = reverse ? u + cols : u,
     r = reverse ? u : u + cols;
   const indices = cell === 64 ? railFaces : solidFaces;
@@ -2543,6 +2834,8 @@ function countryside(gx, gz, detail) {
 
 </script><script type="text/plain" id="bundle-waterfront.js">
 'use strict';
+// Decals are visible to the driver, but should not cast rectangular shadows.
+camera.layers.enable(2);
 // Local panels use metres and the same orientation as localFrame.
 function waterfrontLabel(x, z, a, u, y, v, w, h, text, color, style = 'bold', back = null) {
   const sheet = document.createElement('canvas');
@@ -2553,7 +2846,9 @@ function waterfrontLabel(x, z, a, u, y, v, w, h, text, color, style = 'bold', ba
     c.fillStyle = back;
     c.fillRect(0, 0, sheet.width, 192)
   }
-  c.font = style + ' 150px ' + (style.includes('italic') ? 'Georgia' : 'Arial');
+  const script = text === 'El Corte Inglés';
+  c.font = script ? 'bold 139px "Segoe Script", "Brush Script MT", Georgia' :
+    style + ' 150px Arial';
   c.textAlign = 'center';
   c.textBaseline = 'middle';
   c.shadowColor = '#17232f99';
@@ -2572,48 +2867,48 @@ function waterfrontLabel(x, z, a, u, y, v, w, h, text, color, style = 'bold', ba
   }));
   label.rotation.y = -a;
   label.position.set(x + u * cos(a) - v * sin(a), elevation(x, z) + y, z + u * sin(a) + v * cos(a));
+  label.layers.set(2);
   scene.add(label)
 }
 
 const mallFrame = [-754, -999, -1.55];
 
 function mallGlass(x, y, z, w, h, panes, levels) {
-  const step = w / panes;
-  for (let i = 0; i < panes; i++) {
-    const X = x - w / 2 + (i + .5) * step;
-    const base = [0x174151, 0x1b4658, 0x204857, 0x1e4551][i % 4];
-    for (let j = 0; j < levels; j++) {
-      const lo = y + j * h / levels,
-        hi = lo + h / levels;
-      quad([X - step / 2, lo, z], [X + step / 2, lo, z], [X + step / 2, hi, z], [X - step / 2, hi, z], base,
-        .84 + .15 * j)
-    }
-    box(X - step / 2, y, z + .04, .05, h, .07, 0x384f56)
-  }
-  for (let j = 0; j <= levels; j++) box(x, y + j * h / levels, z + .05, w, .065, .09, 0x39474a)
+  // Use pairs of glazing units per atlas tile and a continuous cap flashing.
+  panel(x, y, z, w, h, h >= 5 ? 82 : 83, panes / 2, levels / 2);
+  box(x, y + h, z + .04, w, .069, .084, 0x344953);
+  box(x, y, z + .04, w, .065, .088, 0x334247)
 }
 
 add(-754, -999, detail => localFrame(...mallFrame, () => {
   const white = 0xe6e4df;
   box(0, 0, -6, 96, 21, 48, white);
+  for (const s of [-1, 1]) localFrame(s * 48.055, 0, -s * PI * .5, () => {
+    panel(s * 6, 0, 0, 48, 21, 80, 14, 6);
+    panel(s * 19, .45, .05, 12, 16, 88, 3, 5)
+  });
   box(0, 20.8, -6, 93, 2.38, 46, 0x343936);
   for (const s of [-1, 1]) {
     box(s * 22.4, 0, 21, 19.7, 20.7, 8, white);
-    mallGlass(s * 23.5, 4.2, 25.08, 17, 15.2, 10, 7);
+    panel(s * 22.4, .05, 25.04, 19.7, 20.65, 80, 6, 6);
+    mallGlass(s * 23.5, 4.2, 25.11, 17, 15.2, 10, 10);
     box(s * 40, 0, 16, 16, 21.9, 12, white);
-    panel(s * 40, 0, 22.07, 16, 21.9, 54, 4, 5);
+    panel(s * 40, 0, 22.07, 16, 21.9, 80, 4, 6);
     mallGlass(s * 40, 15.1, 22.16, 15.8, 2.45, 9, 2);
     for (let j = 0; j < 5; j++) {
       box(s * 13.9, 4.5 + j * 3.1, 25.7, 2.65, .18, 4, white);
       box(s * 32.3, 4.5 + j * 3.1, 24.3, 2.75, .18, 4.6, white)
     }
     box(s * 34, 0, 25.6, 28, 4.7, 5.3, 0xb6b8b2);
-    panel(s * 34, 0, 28.28, 28, 4.7, 54, 8, 1);
+    panel(s * 34, 0, 28.28, 28, 4.7, 80, 8, 1);
     for (let i = 0; i < 4; i++) mallGlass(s * (22.7 + i * 6.4), .45, 28.34, 4.8, 3.54, 3, 1)
   }
   box(0, 0, 24, 26, 26, 15, white);
-  panel(0, 0, 31.54, 26, 26, 54, 8, 7);
-  mallGlass(7.98, 5.4, 31.66, 1.81, 14.9, 2, 7);
+  panel(0, 0, 31.54, 26, 26, 80, 7, 7);
+  for (const s of [-1, 1]) localFrame(s * 13.03, 24, -s * PI / 2, () => {
+    panel(0, 0, 0, 15, 26, 80, 4, 7)
+  });
+  mallGlass(7.98, 5.4, 31.66, 2.12, 14.9, 2, 10);
   box(-2.2, 10.6, 31.67, 7.11, 9.81, .22, 0x777e81);
   panel(-2.2, 10.76, 31.81, 6.81, 9.47, 55);
   for (let i = -1; i <= 1; i++) box(-2.2 + i * 3, 10.31, 32, .24, .21, .53, 0x41494b);
@@ -2636,39 +2931,81 @@ waterfrontLabel(...mallFrame, -6, 3.7, 31.91, 7, 1.61, 'El Corte Inglés', '#f4f
 
 // Continuous shopfront, upper dining terrace and taxi rank on Pérez Arriete.
 const terrace = [-697, -996, -1.48];
-solidBox(...terrace.slice(0, 2), 58, 13, terrace[2]);
-add(-697, -996, detail => localFrame(...terrace, () => {
-  const stone = 0xb5b3ab;
-  box(0, 0, -6, 35.6, 4.22, 24, stone);
-  box(0, 0, -11, 58, 4.22, 14, stone);
-  box(0, 4.17, -6, 36, 1.36, 25, 0xaaa99f);
-  box(0, 5.51, -6, 36, .15, 25.32, 0xdeddd5);
-  mallGlass(0, .54, 6.11, 35.6, 3.54, 24, 1);
-  for (let i = -4; i <= 4; i++) {
-    if (i % 2 === 0) panel(i * 3.89, .59, 6.22, 3.81, 3.43, 55);
-    else {
-      mallGlass(i * 3.89, .59, 6.22, 3.81, 3.43, 3, 2);
-      panel(i * 3.89, 1.51, 6.32, 2.1, 1.28, 55)
-    }
-    box(i * 3.89 - 1.94, .5, 6.24, .105, 3.64, .09, 0x161e23)
+// The retaining walls meet pavement level, several metres below the rear mall.
+solidBox(-707.6, -999.6, 87.6, 33.4, terrace[2]);
+const terraceFoot = elevation(-690, -996) - elevation(-697, -996);
+add(-690, -996, detail => localFrame(...terrace, () => {
+  const stone = 0xb9b8b2, grey = 0x898783;
+  box(0, 0, -16.22, 81, 5.57, 23.8, stone);
+  box(0, 0, 3.46, 35.6, 4.14, 5.13, stone);
+  box(0, 4.14, -10.9, 35.8, 1.52, 34.89, 0x9b9b96);
+  box(0, 5.61, -10.9, 35.91, .126, 35.1, 0xdeddd5);
+  panel(0, 4.14, 6.615, 35.91, 1.45, 81, 13);
+  panel(0, .035, 6.052, 35.6, .48, 81, 14);
+  box(0, .43, 6.07, 35.51, 3.7, .103, 0x202929);
+  const windows = [87, 84, 85, 87, 84, 85, 86, 87, 85];
+  for (let i = 0; i < windows.length; i++) {
+    panel((i - 4) * 3.91, .45, 6.16, 3.89, 3.53, windows[i]);
+    box((i - 4.5) * 3.91, .42, 6.2, .08, 3.68, .096, 0x142127)
   }
+  // The two street entrances are flanked by stairs on both sides.
   for (const s of [-1, 1]) {
-    box(s * 25, 0, 1.5, 8, 7.66, 10.2, 0xe3e2dd);
-    mallGlass(s * 25, .14, 6.69, 6.52, 3.31, 5, 1);
-    for (let i = -2; i <= 2; i++) {
-      const u = s * 25 + i * 1.22;
-      box(u, .12, 6.78, .086, 3.32, .132, 0x263031);
-      box(u, .95, 6.84, .041, .72, .063, 0xd1c4ad)
+    const u = s * 25;
+    box(u, 0, .97, 8.53, 7.94, 10.77, 0xdee0dd);
+    panel(u, .02, 6.39, 8.55, 7.92, 80, 3, 3);
+    box(u, .02, 6.42, 6.16, 6.52, .15, 0x343b3c);
+    mallGlass(u, .08, 6.548, 6.02, 3.32, 6, 2);
+    mallGlass(u, 4.62, 6.546, 6.04, 1.85, 4, 1);
+    for (let i = -3; i <= 3; i++) {
+      const t = u + i;
+      box(t, .07, 6.63, .078, 3.32, .127, 0x283434);
+      if (abs(i) < 3) box(t, .93, 6.72, .041, .72, .063, 0xcac0ae)
     }
-    for (const y of [.23, 2.77, 3.32]) box(s * 25, y, 6.78, 6.5, .087, .11, 0x283232);
-    mallGlass(s * 25, 4.64, 6.69, 6.49, 2.14, 3, 1);
-    box(s * 25, 3.54, 6.73, 6.83, 1.06, .3, 0x272d2c);
-    for (let i = 0; i < 30; i++) box(s * 19.4, .15 + i * .18, 6.52 - i * .31, 2.74, .19, .32,
-      0xd5d3c9);
-    for (let j = 0; j < 2; j++) box(s * (17.92 + j * 2.83), 0, 6.42, .25, 5.58, .33, 0x8c8a83)
+    for (const y of [.23, 2.86, 3.3]) box(u, y, 6.64, 6.06, .084, .094, 0x2a3432);
+    box(u, 3.43, 6.6, 6.19, 1.15, .41, 0xa39f96);
+    for (const side of [-1, 1]) {
+      const t = u + side * 5.72;
+      for (let i = 0; i < 31; i++) {
+        const h = .073 + i * .179, z = 6.47 - i * .308;
+        quad([t - 1.41, h, z], [t + 1.41, h, z], [t + 1.41, h + .18, z], [t - 1.41, h + .18, z], 0x6a6661);
+        quad([t - 1.41, h + .18, z], [t + 1.41, h + .18, z], [t + 1.41, h + .18, z - .309],
+          [t - 1.41, h + .18, z - .309], 0xb9b7ac)
+      }
+      if (detail) {
+        for (const edge of [-1, 1]) {
+          const X = t + edge * 1.27;
+          tube([[X, .96, 6.34], [X, 6.43, -3.08]], .047, 0x4a4b47);
+          for (let i = 0; i < 5; i++)
+            cylinder(X, 6.34 - i * 2.34, .18 + 1.34 * i, .034, .9, 0x626664, 5)
+        }
+      }
+    }
+    const length = s < 0 ? 8.64 : 14.4, outer = 32.16 + length, mid = s * (32.16 + length * .5);
+    box(mid, 0, -11.12, length, 5.63, 34.4, stone);
+    panel(mid, .08, 6.145, length, 5.55, 80, Math.round(length / 3), 2);
+    panel(mid, 4.12, 6.211, length, 1.51, 81, Math.round(length / 2.9));
+    box(mid, 4.04, 6.3, length + .13, .13, .65, grey);
+    box(mid, 5.62, 6.24, length + .15, .12, .58, 0xdeddd5);
+    if (s < 0) {
+      panel(-34.8, .91, 6.21, 1.54, 2.61, 89);
+      panel(-37.1, .91, 6.21, 1.54, 2.61, 90)
+    } else panel(44.2, 2.08, 6.23, 2.04, 1.58, 88);
+    localFrame(s * (outer + .06), -11.12, -s * PI / 2, () => {
+      panel(0, .01, 0, 34.4, 5.58, 81, 12, 2);
+      panel(0, 5.7, 0, 34.4, .94, 91, 8);
+      for (const y of [5.82, 6.22, 6.7]) box(0, y, 0, 34.56, .066, .116, 0x777e7a)
+    });
+    box(mid, 5.63, .58, 5.47, 2.88, 5.26, 0x858276);
+    panel(mid, 6, 3.24, 5.47, 2.44, 88, 2);
+    box(mid, 8.48, .58, 5.78, .23, 5.45, 0xa9a796);
+    panel(mid, 5.7, 6.29, length, .94, 91, Math.round(length / 2.9));
+    for (const y of [5.82, 6.22, 6.7]) box(mid, y, 6.31, length, .068, .081, 0x6e7979);
+    if (detail) for (let k = -3; k <= 3; k++)
+      cylinder(u + k * 1.4, 8.76, 0, .094, .76, 0x88867d, 8)
   }
-  for (let i = -20; i <= 20; i += 2) box(i, 5.64, 6.26, .069, 1.08, .06, 0x55636a);
-  for (let y of [5.82, 6.22, 6.66]) box(0, y, 6.32, 41, .068, .07, 0x616d70);
+  panel(0, 5.7, 6.31, 35.85, .96, 91, 9);
+  for (let i = -18; i <= 18; i += 2) box(i, 5.64, 6.35, .069, 1.08, .069, 0x606b6e);
+  for (let y of [5.82, 6.22, 6.66]) box(0, y, 6.39, 36.1, .068, .07, 0x717e7e);
   for (const x of [-12, -6, 0, 6, 12]) {
     for (const z of [-3, 4]) box(x, 5.6, z, .14, 3.4, .14, 0xe7e6dc);
     box(x, 8.94, .5, .16, .17, 7.4, 0xf5f2ea);
@@ -2687,13 +3024,13 @@ add(-697, -996, detail => localFrame(...terrace, () => {
     palm(i, 2.4, 4.8);
     for (let k = start + 1; k < fronts.length; k += 3) fronts[k] += 6.35
   }
-  for (const x of [-11, 9]) {
+  for (const x of [-35, -11, 9, 36]) {
     box(x, .38, 8.3, 3.6, .19, .61, 0xafaba5);
     for (const t of [-1, 1]) box(x + t, 0, 8.3, .22, .38, .55, stone)
   }
 }));
 for (const s of [-1, 1]) {
-  waterfrontLabel(...terrace, s * 25, 4.06, 6.93, 6.42, 1.04, 'El Corte Inglés', '#00664b', 'italic bold',
+  waterfrontLabel(...terrace, s * 25, 4.03 + terraceFoot, 6.93, 4.83, 1.04, 'El Corte Inglés', '#00664b', 'italic bold',
     '#f4f3e8');
   const z = -996 + s * 14,
     x = -685 - (z + 996) * .09;
@@ -3147,7 +3484,7 @@ add(-703, -914, detail => localFrame(-703, -914, .08, () => {
 }));
 add(-754, -999, () => localFrame(...mallFrame, () => {
   localFrame(-48.72, 0, -.5 * PI, () => {
-    panel(0, 0, 0, 36, 19.5, 54, 9, 5);
+    panel(0, 0, 0, 36, 19.5, 80, 9, 5);
     mallGlass(-5, 5, .12, 15.2, 12.8, 10, 6)
   })
 }));
@@ -4942,6 +5279,8 @@ let probeX = Infinity,
 function reflectSurroundings() {
   if (low) {
     probeX = Infinity;
+    districtProbe.value = null;
+    districtReflect.value = false;
     return
   }
   const {
@@ -4952,6 +5291,9 @@ function reflectSurroundings() {
   const delta = hypot(probeX - x, probeZ - z);
   if (delta < 4 && face === 6) return;
   car.visible = false;
+  // The storefronts share this cube. Never sample the current render target.
+  districtProbe.value = null;
+  districtReflect.value = false;
   if (delta > 35) {
     probe.position.set(x, y + 1.12, z);
     probe.update(renderer, scene);
@@ -4971,6 +5313,8 @@ function reflectSurroundings() {
     renderer.render(scene, probe.children[face++]);
     renderer.setRenderTarget(null)
   }
+  districtProbe.value = reflectionTarget.texture;
+  districtReflect.value = true;
   car.visible = true
 }
 const gold = 0xffb707,
@@ -5886,7 +6230,7 @@ async function boot() {
     for (let j = i + 1; j < i + gridWidth; j++) elevations[j] += elevations[j - 1]
   }
   surfaces=materials;
-  for (const src of ['world.js', 'panorama.js', 'vegetation.js', 'facades.js', 'landmarks.js', 'boundary.js', 'roam.js', 'streets.js', 'waterfront.js', 'urban.js', 'markings.js', 'paseo.js', 'streetlife.js', 'arriete.js', 'harbour.js',
+  for (const src of ['world.js', 'panorama.js', 'vegetation.js', 'architecture.js', 'facades.js', 'landmarks.js', 'boundary.js', 'roam.js', 'streets.js', 'waterfront.js', 'urban.js', 'markings.js', 'paseo.js', 'streetlife.js', 'arriete.js', 'harbour.js',
       'daylight.js','parking.js','coupe.js','game.js'
     ]) await new Promise((resolve, reject) => {
     const script = document.createElement('script');

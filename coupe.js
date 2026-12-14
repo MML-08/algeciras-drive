@@ -56,6 +56,8 @@ let probeX = Infinity,
 function reflectSurroundings() {
   if (low) {
     probeX = Infinity;
+    districtProbe.value = null;
+    districtReflect.value = false;
     return
   }
   const {
@@ -66,6 +68,9 @@ function reflectSurroundings() {
   const delta = hypot(probeX - x, probeZ - z);
   if (delta < 4 && face === 6) return;
   car.visible = false;
+  // The storefronts share this cube. Never sample the current render target.
+  districtProbe.value = null;
+  districtReflect.value = false;
   if (delta > 35) {
     probe.position.set(x, y + 1.12, z);
     probe.update(renderer, scene);
@@ -85,6 +90,8 @@ function reflectSurroundings() {
     renderer.render(scene, probe.children[face++]);
     renderer.setRenderTarget(null)
   }
+  districtProbe.value = reflectionTarget.texture;
+  districtReflect.value = true;
   car.visible = true
 }
 const gold = 0xffb707,

@@ -254,11 +254,30 @@ function makeFronts() {
     side: T.DoubleSide,
     vertexColors: true
   });
+  const district = districtMaterials();
   mat.onBeforeCompile = shader => {
     shader.uniforms.streetSky = {
       value: surfaces.skyMap
     };
-    shader.fragmentShader = 'uniform sampler2D streetSky;\n' + shader.fragmentShader.replace(
+    shader.uniforms.districtAtlas = {value: district};
+    shader.uniforms.districtView = districtProbe;
+    shader.uniforms.localGlass = districtReflect;
+    shader.fragmentShader = `
+      uniform sampler2D streetSky,districtAtlas;
+      uniform samplerCube districtView;
+      uniform bool localGlass;
+      vec3 reflectedStreet(vec3 dir) {
+        vec3 env=vec3(.085,.116,.14);
+        if(localGlass){
+          env=textureCube(districtView,dir).rgb;
+        }else{
+          vec2 uv=vec2(atan(dir.z,dir.x)*.15915494+.5,acos(clamp(dir.y,0.,1.))*.63661977);
+          vec3 sky=texture2D(streetSky,uv).rgb;
+          env=mix(env,sky*sky,smoothstep(-.19,.25,dir.y));
+        }
+        return env;
+      }
+    ` + shader.fragmentShader.replace(
       '#include <map_fragment>', `
       float cell=floor(vMapUv.x/128.);
       float bay=floor(mod(vMapUv.x,128.));
@@ -276,7 +295,45 @@ function makeFronts() {
       vec3 normal=normalize(cross(dFdx(vStreetPos),dFdy(vStreetPos)));
       vec3 viewDir=normalize(vStreetPos-cameraPosition);
       float blur=max(length(dx),length(dy));
-      if(cell>=65.){
+      if(cell>=80.){
+        vec2 scale=vec2(.125,.25);
+        vec2 slot=vec2(mod(cell-80.,8.),floor((cell-80.)/8.));
+        base=textureGrad(districtAtlas,(slot+.006+.988*p)*scale,dx*scale*.988,dy*scale*.988).rgb;
+        vec3 R=reflect(viewDir,normal);
+        float fresnel=pow(1.-clamp(abs(dot(viewDir,normal)),0.,1.),3.);
+        if(cell==82. || cell==83.){
+          vec2 pane=fract(p*2.);
+          if(pane.x>.04 && pane.y>.04){
+            float tint=fract(dot(floor(vMapUv*2.),vec2(.732,.219)));
+            R.y+=(tint-.5)*.032;
+            vec3 env=reflectedStreet(R);
+            base=mix(base,env*vec3(.112,.341,.606),.21+.13*tint+.22*fresnel);
+            base*=.77+.34*tint;
+          }else{
+            base=vec3(.012,.026,.043);
+          }
+        }else if((cell>=84. && cell<=87.) || cell==91. || (cell>=100. && cell<=103.) ||
+                 (cell>=105. && cell<=108.)){
+          float degree=cell==84. || cell==86. ? .11 : .24;
+          base=mix(base,reflectedStreet(R)*vec3(.82,.94,1.),degree+.31*fresnel);
+        }else if((cell>=92. && cell<=95.) || cell==98.){
+          vec4 region=cell==92.?vec4(50.,50.,156.,137.):cell==95.?vec4(88.,62.,80.,113.):
+                      cell==98.?vec4(64.,59.,128.,123.):vec4(18.,53.,220.,136.);
+          vec2 q=(p*256.-region.xy)/region.zw;
+          if(min(q.x,q.y)>0. && max(q.x,q.y)<1.){
+            vec3 key=fract(vec3(bay,floor(vMapUv.y),cell)*vec3(.153,.111,.197));
+            key+=dot(key,key.yxz+25.53);
+            float val=fract((key.x+key.y)*key.z);
+            float curtain=val<.33?-.1:val>.71?1.01:.06+.9*fract(val*17.);
+            if(q.y<curtain){
+              float slat=fract(q.y*region.w*.25);
+              float shade=mix(smoothstep(0.,.34,slat),.82,smoothstep(.002,.014,blur));
+              base=mix(vec3(.34,.32,.29),vec3(.89,.88,.84),shade)*(.82+.18*val);
+              if(curtain-q.y<.021)base*=.49;
+            }else if(max(base.r,base.g)<.35) base=mix(base,reflectedStreet(R),.13+.2*fresnel);
+          }
+        }
+      }else if(cell>=65.){
         vec3 fabric=cell==65.?vec3(.127,.249,.179):vec3(.45,.24,.093);
         base=mix(fabric,vec3(.86,.8,.67),step(.5,fract(p.x*13.)));
       }else if(cell==61. && fract(p.x*4.)>.045 && fract(p.y*2.)>.025){
@@ -349,7 +406,8 @@ let fronts = [],
   frontTint = [];
 
 function front(a, b, c, d, cell, cols, rows, light, reverse = false) {
-  const u = cell * 128,
+  const variant = cell >= 92 && cell <= 98 ? floor(abs(13*a[0]+23*a[1]+19*a[2]))%53 : 0;
+  const u = cell * 128 + variant,
     l = reverse ? u + cols : u,
     r = reverse ? u : u + cols;
   const indices = cell === 64 ? railFaces : solidFaces;
