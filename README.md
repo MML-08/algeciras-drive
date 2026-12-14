@@ -8,7 +8,8 @@ For development, **index.html** runs the same game from the separate source file
 
 - W/S or ↑/↓ to accelerate, brake and reverse. A/D or ←/→ to steer.
 - Space for the handbrake. R centers the car on the nearest street.
-- Q/E or drag to look around. C cycles through three camera positions.
+- Q/E or drag to look around. C cycles through four camera positions.
+- F freezes the car and toggles free flight. Move with WASD, climb with E, descend with Q, hold Shift for speed and drag or use the arrow keys to look around. Press 1, 2 or 3 for Reconquista, Plaza Alta or Mercado Torroja. H hides the flight readout. F or Escape returns to the parked car.
 - M opens the city map with 15 fast-travel stops. Scroll over the map to zoom and click inside the outline for free placement. Hover for distance and elevation. Right-click the minimap to teleport nearby without opening the full map. V toggles sound.
 - Esc pauses and lets you cycle between Auto, Low and High graphics. Low caps the rendering width at 960 pixels and reduces the scenery radius. It uses a smaller shadow map and sky reflections on the car. High also captures the nearby buildings and scenery in the bodywork and windows.
 

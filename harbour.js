@@ -302,10 +302,11 @@ const ocean = new T.Mesh(waterGrid,new T.ShaderMaterial({
 ocean.rotation.x=-PI/2;
 scene.add(ocean);
 
-function updateBay() {
-  ocean.position.set(x,0,z);
+let lastBayPitch = Infinity;
+function updateBay(eyeX=x, eyeZ=z, yaw=camAngle) {
+  ocean.position.set(eyeX,0,eyeZ);
   seaUniforms.swell.value=performance.now()*.001;
-  const active=!low && x>-1950 && (sin(camAngle)>-.65 || x>-450 || z>4850);
+  const active=!low && eyeX>-1950 && (sin(yaw)>-.65 || eyeX>-450 || eyeZ>4850);
   seaUniforms.useMirror.value=active;
   if (!active) {
     if (low && bayTarget) {
@@ -316,14 +317,16 @@ function updateBay() {
     }
     return
   }
-  if (camera.position.distanceToSquared(lastBayEye)<1.17 && abs(camAngle-lastBayYaw)<.022 &&
+  if (camera.position.distanceToSquared(lastBayEye)<1.17 && abs(yaw-lastBayYaw)<.022 &&
+      abs(camera.rotation.x-lastBayPitch)<.022 &&
       camera.aspect===lastBayAspect && camera.fov===lastBayFov) return;
   if (!bayTarget) {
     bayTarget=new T.WebGLRenderTarget(456,248,{depthBuffer:true});
     seaUniforms.mirror.value=bayTarget.texture
   }
   lastBayEye.copy(camera.position);
-  lastBayYaw=camAngle;
+  lastBayYaw=yaw;
+  lastBayPitch=camera.rotation.x;
   lastBayAspect=camera.aspect;
   lastBayFov=camera.fov;
   const m=mirrorCamera;

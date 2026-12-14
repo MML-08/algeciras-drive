@@ -66,13 +66,69 @@ function reset() {
 let moved = 0;
 let drag = null,
   orbit = 0;
+// Fly with the same camera and streaming queue, keeping the driving pose intact.
+let flight = null;
+function toggleFlight() {
+  const leaving = mode === 'flight';
+  closeMenu();
+  document.body.classList.toggle('flying', !leaving);
+  $('flightHelp').hidden = leaving;
+  car.visible = leaving;
+  lastPose = '';
+  if (leaving) {
+    flight = null;
+    render();
+    hud();
+    return
+  }
+  speed = steer = 0;
+  lights.visible = false;
+  lampStrength.value = 0;
+  const rotation = new T.Euler().setFromQuaternion(camera.quaternion, 'YXZ');
+  flight = {yaw: rotation.y, pitch: rotation.x, pointerY: 0};
+  mode = 'flight'
+}
+
+function fly(dt) {
+  const p = camera.position, f = flight;
+  const axis = (plus, minus) => Number(!!keys[plus]) - Number(!!keys[minus]);
+  f.yaw += axis('arrowleft','arrowright') * dt * 1.6;
+  f.pitch = max(-1.555, min(1.555, f.pitch + axis('arrowup','arrowdown') * dt * 1.3));
+  const side = axis('d','a'), forward = axis('w','s'), up = axis('e','q');
+  const step = dt * (keys.shift ? 55 : 11) / max(1, hypot(side,forward,up));
+  p.x += step * (side*cos(f.yaw) - forward*sin(f.yaw));
+  p.z -= step * (side*sin(f.yaw) + forward*cos(f.yaw));
+  const groundHeight = elevation(p.x,p.z);
+  p.y = max(.4, groundHeight + .4, p.y + step*up);
+  const pose = [p.x,p.y,p.z,f.yaw,f.pitch,innerWidth,innerHeight].join(',');
+  if (pose === lastPose && !queue.length && lastChunk !== null) return;
+  lastPose = pose;
+  camera.rotation.set(f.pitch,f.yaw,0,'YXZ');
+  refresh(p.x,p.z);
+  nearbyCars(p.x,p.z);
+  sky.position.copy(p);
+  updateLight(p.x,p.z,groundHeight);
+  // The driving shader normally paints a contact shadow beneath the car.
+  sunUniforms.carOrigin.value.set(50000,0,50000);
+  car.visible = false;
+  updateBay(p.x,p.z,-f.yaw);
+  renderer.render(scene,camera);
+  $('flightPosition').textContent = 'X ' + p.x.toFixed(1) + ' · Z ' + p.z.toFixed(1) +
+    ' · Altura ' + (p.y-groundHeight).toFixed(1) + ' m'
+}
+
 $('game').onpointerdown = e => {
   drag = e.clientX;
+  if (flight) flight.pointerY = e.clientY;
   $('game').setPointerCapture(e.pointerId)
 };
 $('game').onpointermove = e => {
   if (drag !== null) {
-    orbit += (e.clientX - drag) * .008;
+    if (flight) {
+      flight.yaw -= (e.clientX - drag) * .004;
+      flight.pitch -= (e.clientY - flight.pointerY) * .004;
+      flight.pointerY = e.clientY
+    } else orbit += (e.clientX - drag) * .008;
     drag = e.clientX
   }
 };
@@ -431,8 +487,22 @@ $('sound').onclick = () => {
 };
 window.onkeydown = e => {
   let k = e.key.toLowerCase();
+  if (e.ctrlKey || e.metaKey || e.altKey) return;
   if (k === ' ' || k.startsWith('arrow')) e.preventDefault();
   if (e.repeat) return;
+  if ((k === 'f' && !mode) || (flight && (k === 'f' || k === 'escape'))) return toggleFlight();
+  if (flight) {
+    keys[k] = true;
+    if (k === 'h') $('flightHelp').hidden = !$('flightHelp').hidden;
+    const jump = {'1':[-1008,-832,.35], '2':[-633,-151,2.4], '3':[-469,80,2.4]}[k];
+    if (jump) {
+      const [X,Z,yaw] = jump;
+      camera.position.set(X,elevation(X,Z)+13,Z);
+      flight.yaw = yaw;
+      flight.pitch = -.32
+    }
+    return
+  }
   if (k === 'escape' || k === 'p') {
     if (mode) closeMenu();
     else menu('pause')
@@ -454,6 +524,7 @@ window.onkeydown = e => {
 window.onkeyup = e => keys[e.key.toLowerCase()] = false;
 window.onblur = () => {
   keys = {};
+  drag = null;
   if (!mode) menu('pause')
 };
 document.querySelectorAll('[data-key]').forEach(b => {
@@ -476,7 +547,8 @@ function frame(now) {
     gain.gain.setTargetAtTime(sound && !mode ? .045 : 0, audio.currentTime, .04);
     osc.frequency.setTargetAtTime(54 + abs(speed) * 4, audio.currentTime, .05)
   }
-  if (!mode) {
+  if (flight) fly(dt);
+  else if (!mode) {
     if (!quality && !low && now > 1400 && abs(speed) > 1) {
       total += dt;
       if (++frames === 55) {
