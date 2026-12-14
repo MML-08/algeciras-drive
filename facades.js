@@ -438,6 +438,8 @@ function flushFronts(parent) {
 }
 
 function building(h, p, detail, style) {
+  if (p[0] === 1247.8 && p[1] === 5870.4) return; // Punta Carnero
+  if (rinconcilloBuilding(p)) return;
   if ((p[0] === -800.9 && p[1] === 298.9) || (p[0] === -719.3 && p[1] === -198.7)) return;
   if (p[0] === -388.3 && p[1] === 382.9) return;
   // The mall model includes the side galleries and the entrance pavilion.

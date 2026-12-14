@@ -16,12 +16,13 @@ ink.fillText('1120 ALG', 38, 46);
 let tag = new T.Mesh(new T.PlaneGeometry(.54, .127), new T.MeshBasicMaterial({
   map: new T.CanvasTexture(plate)
 }));
-tag.position.set(0, .492, 2.235);
+tag.position.set(0, .504, 2.238);
 car.add(tag);
 let lights = new T.Mesh(new T.BoxGeometry(.83, .038, .045), new T.MeshBasicMaterial({
   color: 0xff2000
 }));
-lights.position.set(0, .816, 2.23);
+lights.position.set(0, .868, 2.229);
+lights.visible = false;
 car.add(lights);
 let x, z, angle, camAngle, speed, steer, near, mode = '',
   quality = 0,
@@ -94,6 +95,7 @@ function drive(dt) {
   speed = Math.sign(speed) * max(0, abs(speed) - (hand ? 21 : 1.16 + .005 * speed * speed) * dt);
   speed = min(35, max(-9, speed));
   lights.visible = !!(hand || brake);
+  lampStrength.value = lights.visible ? 1 : 0;
   angle += steer * Math.sign(speed) * min(abs(speed) * .245, 2.1 / (1 + abs(speed) * .035)) * (hand ? 1.5 :
     1) * dt;
   if (speed !== 0) {
@@ -134,8 +136,16 @@ function render() {
   const bank = Math.atan(slope(x, z, angle + PI / 2, 2.4));
   car.position.set(x, altitude + .04, z);
   car.rotation.set(pitch, -angle, bank, 'YXZ');
-  let dist = [7.25, 9.5, 3.9][view],
-    height = [3.15, 5.6, 2][view];
+  if (!driverCamera()) chaseCamera(altitude);
+  sky.position.copy(camera.position);
+  updateLight(x,z,altitude);
+  updateBay();
+  reflectSurroundings();
+  renderer.render(scene, camera)
+}
+
+function chaseCamera(altitude) {
+  let dist = [7.25, 9.5][view], height = [3.15, 5.6][view];
   let clearance = cameraClearance(x, z, camAngle, dist);
   let tilt = Math.atan2(height - 1.6, clearance) - Math.atan2(height - 1.6, dist);
   dist = clearance;
@@ -145,13 +155,8 @@ function render() {
   const eye = max(altitude + height - grade * dist, elevation(cx, cz) + 1.15);
   camera.position.set(cx, eye, cz);
   camera.rotation.order = 'YXZ';
-  camera.rotation.set(-[.164, .3, .085][view] - tilt + Math.atan((altitude + height - eye) / dist), -
-    camAngle, 0);
-  sky.position.copy(camera.position);
-  updateLight(x,z,altitude);
-  updateBay();
-  reflectSurroundings();
-  renderer.render(scene, camera)
+  camera.rotation.set(-[.164, .3][view] - tilt + Math.atan((altitude + height - eye) / dist), -
+    camAngle, 0)
 }
 
 function resize() {
@@ -364,6 +369,7 @@ function hud() {
     g.stroke()
   }
   gps()
+  drawCluster(km,percent)
 }
 
 function closeMenu() {
@@ -435,7 +441,14 @@ window.onkeydown = e => {
   else if (!mode) {
     keys[k] = true;
     if (k === 'r') reset();
-    if (k === 'c') view = (view + 1) % 3
+    if (k === 'c') {
+      view = (view + 1) % 4;
+      if(view===2){
+        $('keys').style.opacity=0;
+        cabin.visible=true;
+        hud()
+      }
+    }
   }
 };
 window.onkeyup = e => keys[e.key.toLowerCase()] = false;
@@ -476,7 +489,7 @@ function frame(now) {
       drive(s);
       dt -= s
     }
-    let pose = [x, z, angle, camAngle, view, lights.visible, innerWidth, innerHeight, low].join(',');
+    let pose = [x, z, angle, camAngle, view, Math.round(steer*250), lights.visible, innerWidth, innerHeight, low].join(',');
     if (pose !== lastPose || queue.length || lastChunk === null) {
       render();
       lastPose = pose

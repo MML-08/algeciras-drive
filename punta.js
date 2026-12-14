@@ -663,35 +663,6 @@ const puntaCarnero = (() => {
   for (const p of battery)
     for (let i = 0; i < p.length - 2; i += 2) localObstacle(p.slice(i, i + 4));
 
-  // Replace the generic cadastral volume of the keeper's house.
-  const cadastral = building;
-  building = (h, p, detail, style) => {
-    if (abs(p[0] - 1247.8) < .06 && abs(p[1] - 5870.4) < .06) return;
-    return cadastral(h, p, detail, style)
-  };
-  // Keep the shared rural scatter off the forecourt and out of the house.
-  const scatter = countryside;
-  countryside = (gx, gz, detail) => {
-    const first = fronts.length, uv = frontUV.length, plants = plantFaces.length;
-    scatter(gx, gz, detail);
-    if (gx > 1300 || gx + 120 < 1180 || gz > 5920 || gz + 120 < 5820) return;
-    const kept = [], keptUV = [], keptTint = [];
-    for (let q = first, k = uv; q < fronts.length; q += 18, k += 12) {
-      if (compound(fronts[q], fronts[q + 2])) continue;
-      kept.push(...fronts.slice(q, q + 18));
-      keptUV.push(...frontUV.slice(k, k + 12));
-      keptTint.push(...frontTint.slice(q, q + 18))
-    }
-    fronts.length = first;
-    frontUV.length = uv;
-    frontTint.length = first;
-    plantFaces.length = plants;
-    for (let i = 0; i < kept.length / 3; i++) plantFaces.push(first / 3 + i);
-    fronts.push(...kept);
-    frontUV.push(...keptUV);
-    frontTint.push(...keptTint)
-  };
-
   // The tower is always in the scene so it stands on the skyline from Getares
   // and the bay. Sandstone ashlar, a corbelled gallery and a grey lantern.
   const [tx, tz] = W(tower.u, tower.v);
@@ -809,5 +780,5 @@ const puntaCarnero = (() => {
     lantern.userData = { focal: F + glassBase + .9 };
     scene.add(lantern)
   }
-  return { F, lantern, tower: { x: tx, z: tz }, frame: W, toLocal, service }
+  return { F, lantern, compound, tower: { x: tx, z: tz }, frame: W, toLocal, service }
 })();

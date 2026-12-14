@@ -451,9 +451,14 @@ function surfaceTexture(x, z, detail) {
     }
     paintPaths(c, tile);
     groundDetails(c, x, z, detail);
+    paintRinconcillo(c, x, z, detail);
     paintStreets(c, tile, x, z, detail);
+    if (typeof finishRinconcillo === 'function') finishRinconcillo(c,x,z,detail);
   }
-  if (!tile) paintWaterfront(c,x,z);
+  if (!tile) {
+    paintWaterfront(c,x,z);
+    paintRinconcillo(c,x,z,detail)
+  }
   if(detail) shadeWalls(c,tile);
   paintTreeWells(c,detail);
   paintParkedShadows(c, x, z);
