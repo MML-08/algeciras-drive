@@ -20,7 +20,17 @@ with TemporaryDirectory() as isolated, sync_playwright() as pw:
                 if r.url != target.as_uri() and not r.url.startswith(("data:", "blob:")) else None)
     page.goto(target.as_uri())
     page.wait_for_function("typeof renderer !== 'undefined' && renderer.info.render.frame > 0")
-    assert page.evaluate("near.s.name.includes('Arriete') && !parkedCars.some(c=>c.x < -670 && c.z < -900)")
+    assert page.evaluate("near.s.name.includes('Arriete') && !parkedCars.some(c=>c.x < -670 && c.z < -900 && c.z > -1260 && c.x > -713)")
+    assert page.evaluate("""() => {
+        if (seafrontNorth===seafrontSouth || crossings.length<300) return false;
+        const row = parkedCars.filter(c=>c.z < -524 && c.z > -665 && c.x < -482 && c.x > -590);
+        const east = row.filter(c=>nearest(c.x,c.z).s.route===seafrontNorth);
+        const west = row.filter(c=>nearest(c.x,c.z).s.route===seafrontSouth);
+        return east.length>15 && west.length>15 &&
+          row.every(c=>nearest(c.x,c.z).dist>6.8) &&
+          [seafrontNorth,seafrontSouth].every(r=>r.oneWay && r.lanes===2 &&
+            r.parts.every((s,i)=>i===0 || Math.abs(s.start-r.parts[i-1].start-r.parts[i-1].d)<1e-6));
+    }""")
     page.evaluate("spawn(-504,-354,.06); render()")
     # Check the three shared vehicle models and their street-level placement.
     assert page.evaluate("""() => {

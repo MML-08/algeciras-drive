@@ -90,12 +90,13 @@ function roadWear(c, s, line) {
       c.fillRect(t + .12, offset - .43, 1.1 + phase * 2, .74)
     }
   }
-  if (s.name === 'Avenida Juan Pérez Arriete' && s.d > 32) {
+  if (s.route.oneWay && !s.route.ring && s.w >= 9 && s.d > 32) {
     c.fillStyle = '#e7e5df';
     for (let t = s.d > 180 ? 42 : 23; t < s.d - 6; t += 57) {
       const Z = s.z + (s.Z - s.z) * t / s.d;
-      if (abs(Z + 1100) < 6) continue;
-      for (const sign of [-1, 1]) {
+      const X = s.x + (s.X - s.x) * t / s.d;
+      if (crossingNear(X, Z, 7) || s.route.lanes > 2) continue;
+      for (const sign of s.route.lanes === 1 ? [0] : [-1, 1]) {
         const y = sign * half * .5;
         c.fillRect(t - 2.36, y - .14, 3.2, .28);
         c.beginPath();
@@ -123,6 +124,9 @@ function groundDetails(c, x, z, detail) {
     for (let i = 0; i <= count; i++) c.fillRect(i * 2.65, -2.6, .105, 5.2);
     c.restore()
   }
+}
+
+function paintParkedShadows(c, x, z) {
   for (const car of parkedCars) {
     if (abs(car.x - x - 60) > 64 || abs(car.z - z - 60) > 64) continue;
     c.save();
@@ -139,20 +143,19 @@ function groundDetails(c, x, z, detail) {
   }
 }
 
-function zebra(x, z, angle, width) {
-  add(x, z, () => {
-    for (let i = -width / 2 + .4; i < width / 2; i += .92) {
-      const X = x + i * cos(angle),
-        Z = z + i * sin(angle);
-      const start = pos.length;
-      strip(X - sin(angle) * 1.75, Z + cos(angle) * 1.75, X + sin(angle) * 1.75, Z - cos(angle) * 1.75,
-        .46, .032, 0xf1ece1);
-      for (let j = start; j < pos.length; j += 3) pos[j + 1] += elevation(pos[j], pos[j + 2]) -
-        elevation(x, z)
-    }
-  })
+const crossings = [];
+function zebra(x, z, angle, width, stop = 0) {
+  const crossing = { x, z, angle, width, stop };
+  crossings.push(crossing);
+  cover(x, z, x, z, 'crossings', crossing)
 }
-zebra(-663, -1100, .065, 16);
+
+function crossingNear(x, z, d) {
+  return pavement.get(key(x, z))?.crossings.some(p => hypot(x - p.x, z - p.z) < d)
+}
+
+zebra(-657.8, -1100, .065, 7.5, 1);
+zebra(-666.3, -1100.56, .065, 7.5, -1);
 zebra(-662.9, -1020, .07, 7.5);
 zebra(-672.4, -1020.65, .07, 7.5);
 zebra(-502, -380, .07, 8.5);

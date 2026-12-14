@@ -182,7 +182,10 @@ function road(s) {
     }
   }
 }
-for (let [name, w, p] of roads)
+const routes = [];
+for (const [id, [name, w, p]] of roads.entries()) {
+  const route = { id, name, w, length: 0, parts: [] };
+  routes.push(route);
   for (let i = 2; i < p.length; i += 2) {
     let [x, z, X, Z] = p.slice(i - 2, i + 2), d = hypot(X - x, Z - z);
     if (!d) continue;
@@ -193,8 +196,12 @@ for (let [name, w, p] of roads)
       Z,
       w,
       d,
-      name
+      name,
+      route,
+      start: route.length
     };
+    route.length += d;
+    route.parts.push(s);
     segments.push(s);
     for (let [a, b] of [
         [x, z],
@@ -205,8 +212,10 @@ for (let [name, w, p] of roads)
           count: 0,
           a,
           b,
-          width: 0
+          width: 0,
+          links: []
         };
+      entry.links.push(s);
       entry.count++;
       entry.width = max(entry.width, w);
       junctions.set(k, entry)
@@ -233,6 +242,7 @@ for (let [name, w, p] of roads)
       add((sub.x + sub.X) / 2, (sub.z + sub.Z) / 2, () => road(sub))
     }
   }
+}
 
 function nearest(x, z, all = false) {
   let best = Infinity,
@@ -316,17 +326,12 @@ function cover(x, z, X, Z, type, item) {
     for (let j = floor((z - 9) / 120); j <= floor((Z + 9) / 120); j++) {
       const id = i * 10000 + j;
       if (!pavement.has(id)) pavement.set(id, {
-        streets: [],
-        zones: [],
-
-        junctions: []
+        streets: [], zones: [], paths: [], walks: [], markings: [], crossings: [], yields: [], shadows: []
       });
       pavement.get(id)[type].push(item)
     }
 }
 for (const s of segments) cover(min(s.x, s.X), min(s.z, s.Z), max(s.x, s.X), max(s.z, s.Z), 'streets', s);
-for (const j of junctions.values())
-  if (j.count >= 3) cover(j.a, j.b, j.a, j.b, 'junctions', j);
 for (const [k, p] of areas) {
   let x = Infinity,
     z = Infinity,
@@ -394,7 +399,8 @@ function roadShader(shader) {
 function surfaceTexture(x, z, detail) {
   let tile = pavement.get(key(x, z));
   const promenade = x >= -600 && x <= -300 && z >= -840 && z < -120;
-  const size = tile?.streets.length || promenade ? (detail ? (low ? 512 : 960) : 192) : 96;
+  const size = tile?.streets.length || promenade ? (detail ? (low ? 512 : 960) : 192) :
+    tile?.walks.length ? (detail ? 512 : 192) : 96;
   const canvas = document.createElement('canvas');
   canvas.width = canvas.height = size + 4;
   const c = canvas.getContext('2d', {
@@ -436,56 +442,12 @@ function surfaceTexture(x, z, detail) {
       }
       c.restore()
     }
+    paintPaths(c, tile);
     groundDetails(c, x, z, detail);
-    c.lineCap = 'round';
-
-    function line(s, w, color, offset = 0) {
-      const u = (s.Z - s.z) * offset / s.d,
-        v = (s.x - s.X) * offset / s.d;
-      c.beginPath();
-      c.moveTo(s.x + u, s.z + v);
-      c.lineTo(s.X + u, s.Z + v);
-      c.lineWidth = w;
-      c.strokeStyle = color;
-      c.stroke()
-    }
-    for (let [extra, color] of [
-        [3.8, '#c7af97'],
-        [.56, '#c6bda8'],
-        [.16, '#454545'],
-        [0, '#656565']
-      ]) {
-      for (let s of tile.streets) line(s, (s.w === 10 ? 7.5 : s.w) + extra, color)
-    }
-    markAvenueBays(c,x,z);
-    c.lineCap = 'butt';
-    if (detail) for (const s of tile.streets) roadWear(c,s,line);
-    for (let s of tile.streets)
-      if (s.w >= 9) {
-        for (const side of [-1,1]) {
-          if(side<0 && s.name==='Avenida Virgen del Carmen' && s.Z<s.z && s.z>-430 && s.z<-240)
-            c.setLineDash([1.5,1.35]);
-          line(s,.135,'#e7e5df',side*((s.w===10?7.5:s.w)/2-.35));
-          c.setLineDash([])
-        }
-        c.setLineDash([3.25, 4]);
-        line(s, .16, '#eeede7');
-        c.setLineDash([])
-      }
-    c.fillStyle = '#656565';
-    for (let {
-        a,
-        b,
-        width
-      }
-      of tile.junctions) {
-      c.beginPath();
-      c.arc(a, b, width * .49, 0, 2 * PI);
-      c.fill()
-    }
-
+    paintStreets(c, tile, x, z, detail);
   }
   if (!tile) paintWaterfront(c,x,z);
+  paintParkedShadows(c, x, z);
   const tex = new T.CanvasTexture(canvas);
   tex.colorSpace = T.SRGBColorSpace;
   tex.flipY = false;

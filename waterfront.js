@@ -480,7 +480,7 @@ for (const s of segments) {
     // Leave clear entrances at both crossings and the Llano access lane.
     if (z < -404 || z > -280 || abs(z + 288) < 5 || abs(z + 380) < 6) continue;
     const a = atan2(-dz, -dx) - .45;
-    avenueBays.push([x, z, a]);
+    avenueBays.push([x, z, a, atan2(dx, -dz)]);
     const i = avenueBays.length;
     if (i % 6 !== 3) parked(x, z, a + (i % 4 === 0 ? PI : 0), parkingColors[(i * 5 + floor(i / 3)) %
       parkingColors.length])
@@ -492,17 +492,23 @@ function markAvenueBays(c, x, z) {
     c.fillStyle='#777776';
     c.fillRect(-504,-291.7,22,7.4)
   }
-  for (const [X, Z] of avenueBays) {
+  for (const [X, Z, , heading] of avenueBays) {
     if (abs(X - x - 60) > 65 || abs(Z - z - 60) > 65) continue;
     c.save();
     c.translate(X, Z);
-    c.rotate(.065);
-    c.fillStyle = '#777776';
-    c.fillRect(-2.97, -1.65, 5.92, 3.3);
-    c.fillStyle = '#1f1f1f55';
-    c.fillRect(-.9, -1.1, 2.1, 2.2);
-    c.fillStyle = '#eeece3';
-    c.fillRect(-2.84, -1.04, .16, 1.67);
+    c.rotate(heading);
+    c.fillStyle = '#616161';
+    c.fillRect(-2.95, -1.76, 5.9, 3.52);
+    c.restore()
+  }
+  for (const [X, Z, a] of avenueBays) {
+    if (abs(X - x - 60) > 66 || abs(Z - z - 60) > 66) continue;
+    c.save();
+    c.translate(X, Z);
+    c.rotate(a);
+    c.fillStyle = '#e0ded3';
+    c.fillRect(-1.48, -2.65, .12, 5.3);
+    c.fillRect(-1.48, -2.65, 2.9, .12);
     c.restore()
   }
 }
@@ -519,20 +525,6 @@ for (const [x, z] of [
 }
 
 // Northern approach. Follow the surveyed alignment of the two carriageways.
-const northPath = [
-  [-501, -488],
-  [-505, -509],
-  [-509, -547],
-  [-520, -633],
-  [-527, -659],
-  [-532, -678],
-  [-556, -737],
-  [-570, -762],
-  [-595, -800],
-  [-604, -812],
-  [-640, -837]
-];
-
 function paintNorthApproach(c) {
   c.fillStyle = '#ccac90';
   c.beginPath();
@@ -543,23 +535,9 @@ function paintNorthApproach(c) {
   c.lineTo(-613, -813);
   c.closePath();
   c.fill();
-  c.beginPath();
-  for (const [x, z] of northPath) c.lineTo(x + 10, z - 3);
-  c.lineJoin = 'round';
-  for (const [w, color] of [
-      [15, '#cbab92'],
-      [4.4, '#f1e4d7'],
-      [4, '#bdb9ac'],
-      [.12, '#fcf5e1']
-    ]) {
-    c.strokeStyle = color;
-    c.lineWidth = w;
-    if (w < 1) c.setLineDash([1.74, 2.1]);
-    c.stroke();
-    c.setLineDash([])
-  }
+  paintPaseo(c);
   for (const [x, z, r] of [
-      [-507.5, -477.4, 6.6],
+      [-506.4, -476.45, 7.87],
       [-683.1, -861.8, 20.56]
     ]) {
     c.fillStyle = '#728643';
@@ -572,9 +550,9 @@ function paintNorthApproach(c) {
   }
 }
 
-add(-507.5, -477.4, () => localFrame(-507.5, -477.4, 0, () => {
-  cylinder(0, 0, 0, 6.46, .17, 0xc0b897, 44);
-  disc(0, .19, 0, 6.26, 6.26, 0x699043, 44);
+add(-506.4, -476.45, () => localFrame(-506.4, -476.45, 0, () => {
+  cylinder(0, 0, 0, 7.72, .17, 0xc0b897, 64);
+  disc(0, .19, 0, 7.46, 7.46, 0x699043, 64);
   for (let i = 0; i < 13; i++) shrub(2.28 * sin(i * .483), .18, 2.28 * cos(i * .483), .84, .77);
   cylinder(0, 0, .15, .088, 12.4, 0xb5baba, 8);
   for (let i = 0; i < 18; i++) {
@@ -637,7 +615,7 @@ for (const [x, z, a] of [
     [-518, -615, -.133],
     [-614, -818, -.94]
   ]) {
-  zebra(x, z, a, 8.52);
+  zebra(x, z, a, 8.52, 1);
   add(x, z, () => localFrame(x, z, a, () => {
     tube([
       [4.91, .01, 2],
@@ -654,45 +632,7 @@ for (const [x, z, a] of [
       for (let j = 0; j < 3; j++)
         blob(X, Y + .21 + j * .407, 2.21, .153, .163, .06, [0x39df84, 0x43332a, 0x622827][j], 7)
     }
-    strip(-4.3, 4.35, 4.3, 4.35, .27, .055, 0xeee9d9)
   }))
-}
-
-for (let i = 1; i < northPath.length; i++) {
-  const [x, z] = northPath[i - 1], [X, Z] = northPath[i];
-  const d = hypot(X - x, Z - z),
-    dx = (X - x) / d,
-    dz = (Z - z) / d;
-  for (let j = 6; j < d; j += 15) {
-    const u = x + j * dx,
-      v = z + j * dz;
-    const P = u - 15 * dz,
-      Q = v + 15 * dx;
-    if (hypot(P + 573, Q + 824) > 14) add(P, Q, detail => {
-      if (v < -705) palm(P, Q, 5.62 + rand() * 2.9);
-      else grove(P, Q, true, 0, detail)
-    });
-    const px = u - dz * 6.9,
-      pz = v + dx * 6.9;
-    if (v < -510 && v > -735) {
-      const X = u + dz * 6.7,
-        Z = v - dx * 6.7;
-      if (nearest(X, Z).dist > 5.33) add(X, Z, detail => {
-        box(X, 0, Z, 2.21, .26, 11.67, 0xd3cfc5, atan2(-dx, dz));
-        if (detail)
-          for (let k = -2; k <= 2; k++) {
-            shrub(X + dx * 2 * k, .27, Z + dz * 2 * k, .83, k ? .74 : 1.28, true);
-            tuft(X + dx * 2 * k - .76, .26, Z + dz * 2 * k, .64)
-          }
-      })
-    }
-    if (abs(pz + 615) < 8 || abs(pz + 818) < 8) continue;
-    add(px, pz, () => {
-      cylinder(px, pz, 0, .062, 5.55, 0x414345, 7);
-      box(px + .28, 5.51, pz, .74, .121, .27, 0x434849);
-      cylinder(px + .58, pz, 5.45, .21, .055, 0xf5ebca, 8)
-    })
-  }
 }
 
 // Long-span blue gantries and container stacks on the non-drivable port skyline.
