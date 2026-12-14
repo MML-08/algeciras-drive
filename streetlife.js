@@ -193,6 +193,7 @@ function mappedTree(x,z,kind) {
   if ((nearest(x,z)?.dist??30)<5.52 || elevation(x,z)<.2) return;
   if (x<-625 && x>-704 && z<-905 && z>-1405) return;
   if (hypot(x+683,z+862)<22 || hypot(x+506,z+476)<9) return;
+  if (cristina.planted(x,z)) return;
   if (x>-522 && x<-330 && z>-828 && z<-417) return;
   add(x,z,detail=>{
     if (kind==='palm') palm(x,z,7.36);

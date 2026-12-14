@@ -44,7 +44,7 @@ async function boot() {
     for (let j = i + 1; j < i + gridWidth; j++) elevations[j] += elevations[j - 1]
   }
   surfaces=materials;
-  for (const src of ['world.js', 'panorama.js', 'vegetation.js', 'architecture.js', 'facades.js', 'landmarks.js', 'boundary.js', 'roam.js', 'streets.js', 'waterfront.js', 'urban.js', 'markings.js', 'paseo.js', 'streetlife.js', 'arriete.js', 'harbour.js',
+  for (const src of ['world.js', 'panorama.js', 'vegetation.js', 'architecture.js', 'facades.js', 'landmarks.js', 'boundary.js', 'roam.js', 'streets.js', 'waterfront.js', 'urban.js', 'markings.js', 'paseo.js', 'cristina.js', 'streetlife.js', 'arriete.js', 'harbour.js',
       'rinconcillo.js','daylight.js','punta.js','motorworks.js','parking.js','coupe.js','dashboard.js','game.js'
     ]) await new Promise((resolve, reject) => {
     const script = document.createElement('script');

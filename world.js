@@ -263,6 +263,8 @@ function cameraClearance(x, z, a, d) {
   return d
 }
 for (let [k, p] of areas) {
+  // cristina.js plants Parque María Cristina and the Plaza Mayor court itself.
+  if (p[0] === -878.7 && p[1] === -595.2 || p[0] === -703.9 && p[1] === -609.3) continue;
   if (['park', 'forest', 'wood', 'garden'].includes(k))
     for (let i = 0; i < p.length; i += 10) {
       let x = p[i],
