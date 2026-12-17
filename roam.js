@@ -88,12 +88,6 @@ for (let i = 0; i < perimeter.length; i += 2) {
 for (const [, p] of buildings) localObstacle(p);
 for (const [kind, p] of areas)
   if (kind === 'water') localObstacle(p, 'water');
-solidCircle(-654, -129, 8.1);
-solidCircle(-499.5, 111.5, 23);
-solidCircle(-1755, -1031, 54);
-solidCircle(-396, 383, 3.35);
-solidBox(-700, -102, 28, 35, -1.77);
-solidBox(-596, -111, 8, 20, 1.28);
 solidBox(-754, -999, 96, 60, -1.55);
 solidBox(-2262, -3674, 124, 145, .12);
 const noObstacles = [];

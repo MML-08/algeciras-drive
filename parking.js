@@ -340,6 +340,9 @@ function parkedModel(type, lod) {
   return finish()
 }
 
+// Cars in the car parks of El Rinconcillo and La Concha.
+rinconcillo.parking(parked);
+
 const fleetModels = parkedLengths.map((_, type) => [-1,0,1,2].map(lod=>parkedModel(type,lod)));
 const fleetGroups = new Map();
 for (const car of parkedCars) {

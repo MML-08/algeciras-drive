@@ -1,8 +1,8 @@
 'use strict';
 // Parque María Cristina and the blocks around it: the Edificio Plaza Mayor
 // (closed eight-storey block on Capitán Ontañón), the Escuela de Arte (1971
-// spiral "caracola" by Fernando Garrido Rodríguez), the provincial court
-// building on Avenida Virgen del Carmen 55 and Plaza Marqués de Verboom.
+// spiral "caracola" by Fernando Garrido Rodríguez) and the provincial court
+// building on Avenida Virgen del Carmen 55. Plaza Marqués de Verboom is in verboom.js.
 // Footprints come from the cadastre and OpenStreetMap (park way 22740561,
 // Plaza Mayor relation 17989224, school way 51341341, court ways 1211368173
 // and 1312223045, trees, monuments and flagpoles as nodes). Heights follow
@@ -151,13 +151,6 @@ const cristina = (() => {
   const PM_IN = [[-704, -553], [-661.8, -586], [-673.6, -634.7], [-715.5, -613.4]];
   const PM_GARDEN = [[-703.9, -609.3], [-687.6, -618.8], [-675.5, -613.2], [-670.0, -582.6], [-673.9, -574.6],
     [-689.4, -566.2], [-697.7, -570.1], [-706.6, -600.6]];
-  // Plaza Marqués de Verboom (OSM way 262672383) over the three-level public
-  // car park (416 spaces). Its southern arm towards Calle Fuerte Santiago
-  // belongs to the Merinid walls park and is left to that model.
-  const VERBOOM = [[-690.9, -491.5], [-678.9, -491.1], [-626.4, -520.8], [-634.3, -572.0], [-725.3, -521.4],
-    [-723.5, -509.5], [-698.5, -523.0], [-694.2, -494.5]];
-  const VA = [-725.3, -521.4], VU = [.874, -.486], VN = [.486, .874];
-  const verboomPoint = (t, s) => [VA[0] + VU[0] * t + VN[0] * s, VA[1] + VU[1] * t + VN[1] * s];
   // Centro Documental José Luis Cano (2010-2015, municipal architect Pedro
   // Pérez-Blanco): OSM way 659744785, missing from the cadastre extract.
   const DOC = [[-714.6, -642.3], [-682.8, -660.3], [-688.1, -690.4], [-720.6, -684.5]];
@@ -267,40 +260,7 @@ const cristina = (() => {
     for (const [x, z] of PITCH) c.lineTo(x, z);
     c.closePath();
     c.stroke();
-    // Plaza Marqués de Verboom and the court of the Plaza Mayor.
-    fillRing(c, VERBOOM, '#cbc2b3');
-    c.save();
-    c.beginPath();
-    for (const [x, z] of VERBOOM) c.lineTo(x, z);
-    c.closePath();
-    c.clip();
-    // Bands of darker stone across the square, slabs laid along the facade.
-    c.strokeStyle = '#a99c8a';
-    c.lineWidth = 1.2;
-    for (let t = 6; t < 110; t += 12) {
-      c.beginPath();
-      c.moveTo(...verboomPoint(t, -5));
-      c.lineTo(...verboomPoint(t, 60));
-      c.stroke()
-    }
-    c.lineWidth = .9;
-    c.beginPath();
-    c.moveTo(...verboomPoint(-5, 3.2));
-    c.lineTo(...verboomPoint(110, 3.2));
-    c.stroke();
-    if (detail) {
-      c.strokeStyle = '#b4a895';
-      c.lineWidth = .05;
-      c.beginPath();
-      for (let s = 0; s < 60; s += .9) {
-        c.moveTo(...verboomPoint(-5, s));
-        c.lineTo(...verboomPoint(110, s))
-      }
-      c.stroke()
-    }
-    for (const [x, z] of verboomTrees) disc2(c, [x, z], .85, '#5b4a3a');
-    c.restore();
-    // Paving around the Centro Documental.
+    // Paving around the Centro Documental and court of the Plaza Mayor.
     fillRing(c, DOC.map(([x, z], i) => [x + (x + 701.5) * .12, z + (z + 669.4) * .12]), '#bdb8ad');
     fillRing(c, PM_IN, '#a7654e');
     fillRing(c, PM_GARDEN, '#5d7a3a');
@@ -397,7 +357,7 @@ const cristina = (() => {
     if (r) solidCircle(x, z, r)
   }
 
-  const parkTrees = [], verboomTrees = [];
+  const parkTrees = [];
   {
     const t = urbanData.points.tree || [];
     for (let i = 0; i < t.length; i += 2)
@@ -1003,77 +963,6 @@ const cristina = (() => {
     })
   }
 
-  // Plaza Marqués de Verboom: tree squares, benches, lamps and the stair
-  // pavilions and vents of the car park underneath.
-  {
-    const ring = VERBOOM.flat();
-    const free = (t, s) => insideRing(...verboomPoint(t, s), ring);
-    const open = (t, s) => t > 44 && t < 70 && s > 14 && s < 36;
-    for (let t = 16; t < 104; t += 8.5)
-      for (const s of [8.5, 19, 30, 41]) {
-        if (!free(t, s) || !free(t, s + 3) || !free(t, s - 3) || open(t, s)) continue;
-        const [x, z] = verboomPoint(t, s);
-        if (sin(t * 7 + s) > .82) continue;
-        verboomTrees.push([x, z]);
-        const seed = floor(t * 13 + s * 7);
-        add(x, z, detail => {
-          const rnd = generator(seed);
-          broadTree(x, z, s > 35 ? SPECIES.flowering(rnd) : SPECIES.shade(rnd), rnd, detail);
-          box(x, 0, z, 1.9, .14, 1.9, 0x6d6a64, -.507)
-        });
-        solidCircle(x, z, .3);
-        // Benches back to back with every other tree.
-        if ((floor(t / 8.5) + s) % 2 === 0) {
-          const [bx, bz] = verboomPoint(t + 3.4, s);
-          add(bx, bz, detail => { if (detail) seat(bx, bz, -.507 + (s < 25 ? PI : 0)) })
-        }
-      }
-    for (let t = 12; t < 104; t += 15)
-      for (const s of [13.5, 36]) {
-        const [x, z] = verboomPoint(t + (s > 20 ? 7 : 0), s);
-        if (!insideRing(x, z, ring)) continue;
-        add(x, z, () => squareLamp(x, z));
-        solidCircle(x, z, .2)
-      }
-    // Stair and lift pavilions of the car park: steel and glass with a P sign.
-    for (const [t, s, a] of [[37, 26, 0], [84, 21, PI]]) {
-      const [x, z] = verboomPoint(t, s);
-      add(x, z, detail => localFrame(x, z, -.507 + a, () => {
-        const steel = 0x3a4246, glassC = 0x7b9aa5;
-        box(0, 0, 0, 4.6, .25, 3.2, 0x8d8a83);
-        for (const u of [-2.2, 2.2]) for (const v of [-1.5, 1.5]) box(u, .25, v, .14, 2.65, .14, steel);
-        box(0, .25, -1.5, 4.4, 2.6, .05, glassC);
-        for (const u of [-2.2, 2.2]) box(u, .25, 0, .05, 2.6, 3, glassC);
-        box(-1.1, .25, 1.5, 2.2, 2.6, .05, glassC);
-        box(.95, .25, 1.48, 1.2, 2.25, .06, 0x2c3336);
-        box(0, 2.9, 0, 5.2, .22, 3.8, steel);
-        box(0, 3.12, 0, 5, .05, 3.6, 0xc8cccd);
-        box(0, 2.95, 1.93, 1, 1, .06, 0x1f57a6);
-        if (detail) box(-.12, 3.12, 1.97, .18, .74, .02, 0xffffff), box(.1, 3.56, 1.97, .3, .3, .02, 0xffffff)
-      }));
-      solidBox(x, z, 4.8, 3.4, -.507 + a)
-    }
-    // Ventilation grilles of the underground levels.
-    for (const [t, s] of [[50, 11], [64, 11], [57, 39], [28, 40], [96, 33]]) {
-      const [x, z] = verboomPoint(t, s);
-      if (!insideRing(x, z, ring)) continue;
-      add(x, z, detail => localFrame(x, z, -.507, () => {
-        box(0, 0, 0, 5.2, .55, 2.2, 0x9a958c);
-        box(0, .55, 0, 4.9, .04, 1.9, 0x2f3332);
-        if (detail) for (let k = -11; k <= 11; k++) box(k * .2, .56, 0, .05, .05, 1.9, 0x5c605e)
-      }));
-      solidBox(x, z, 5.2, 2.2, -.507)
-    }
-  }
-  function squareLamp(x, z) {
-    cylinder(x, z, 0, .1, 4.6, 0x3a4144, 8);
-    box(x - .55, 4.55, z, 1.2, .07, .07, 0x3a4144, -.507);
-    for (const s of [-1, 1]) {
-      const lx = x + s * .6 * .874, lz = z - s * .6 * .486;
-      box(lx, 4.3, lz, .32, .26, .32, 0x2d3335, -.507);
-      box(lx, 4.25, lz, .26, .06, .26, 0xf4efd6, -.507)
-    }
-  }
   function avenueLampLow(x, z) {
     cylinder(x, z, 0, .09, 4.2, 0x34393a, 8);
     box(x, 4.2, z, .4, .5, .4, 0x2d3233);
@@ -1444,7 +1333,6 @@ const cristina = (() => {
   }));
   waterfrontLabel(...DOOR, 0, 2.15 + 10.31 - G(DOOR[0], DOOR[1]), .32, 6.3, .78, 'AUDIENCIA PROVINCIAL', '#3a3631', 'bold');
 
-  const planted = (x, z) => inPark(x, z) || insideRing(x, z, PM_IN.flat()) || hypot(x - SC[0], z - SC[1]) < 12 ||
-    insideRing(x, z, VERBOOM.flat());
+  const planted = (x, z) => inPark(x, z) || insideRing(x, z, PM_IN.flat()) || hypot(x - SC[0], z - SC[1]) < 12;
   return { park: inPark, planted, FENCE, lamps: PARK_LIGHTS, trees: parkTrees.length }
 })();

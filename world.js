@@ -428,29 +428,6 @@ function surfaceTexture(x, z, detail) {
       c.fillStyle = color;
       c.fill(path)
     }
-    if (x < -610 && x + 120 > -700 && z < -80 && z + 120 > -180) {
-      c.save();
-      c.translate(-654, -129);
-      c.rotate(-.30);
-      c.fillStyle = '#be9383';
-      c.fillRect(-31, -34, 62, 68);
-      c.strokeStyle = '#a68173';
-      c.lineWidth = .05;
-      c.beginPath();
-      for (let i = -30; i <= 30; i++) {
-        c.moveTo(i, -34);
-        c.lineTo(i, 34);
-        c.moveTo(-31, i);
-        c.lineTo(31, i)
-      }
-      c.stroke();
-      for (let i = 0; i < 4; i++) {
-        c.fillStyle = '#ecddc4';
-        c.fillRect(-30, -.45, 60, .9);
-        c.rotate(PI / 4)
-      }
-      c.restore()
-    }
     paintPaths(c, tile);
     groundDetails(c, x, z, detail);
     paintRinconcillo(c, x, z, detail);
@@ -690,18 +667,6 @@ function cylinder(x, z, y, r, h, c, n = 24) {
   }
 }
 
-add(-1755, -1031, () => {
-  cylinder(-1755, -1031, 0, 54, 12, 0xffedcd, 64);
-  cylinder(-1755, -1031, 12, 55, .8, 0xad4a32, 64);
-  for (let i = 0; i < 60; i++) {
-    let a = i * PI / 30,
-      X = -1755 + 54 * cos(a),
-      Z = -1031 + 54 * sin(a);
-    box(X, 0, Z, 1, 11, 1, 0xd99047, a);
-    box(X, 4, Z, 1.2, 4, 2.8, 0x873f2a, a);
-    box(X, 11, Z, 1.4, 3, 1.5, 0xf1cf88, a)
-  }
-});
 add(-2262, -3674, () => {
   for (let s of [-1, 1]) {
     box(-2262 + s * 58, 0, -3674, 15, 14, 144, 0xd4dce1, .12);
@@ -732,6 +697,7 @@ for (let s of segments) {
       Z = s.z + v * j - u * sign * (s.w / 2 + 1.35);
     if (nearest(X, Z)?.dist < s.w / 2 + 1) continue;
     add(X, Z, detail => {
+      if (typeof principe !== 'undefined' && principe.inZone(X, Z)) return; // principe.js plants its own streets.
       if (detail) {
         if (rand() < .25) palm(X, Z, 7);
         else grove(X, Z)
