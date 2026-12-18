@@ -152,7 +152,7 @@ function bridgeDeck(section,detail,j) {
       if (j%3===0) box(a.x+(r-side*.23)*a.u,a.y+.61,a.z+(r-side*.23)*a.v,.115,.14,.115,0xfeb230)
     }
   }
-  if (span && j%10===5 && a.s-track.start>9 && track.end-a.s>9) {
+  if (span && !track.viaduct && j%10===5 && a.s-track.start>9 && track.end-a.s>9) {
     // Keep pillars off the roads running underneath the span.
     const list=pavement.get(key(a.x,a.z))?.streets || [];
     for (const s of list) {

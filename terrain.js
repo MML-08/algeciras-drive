@@ -80,7 +80,7 @@ async function load3D() {
     'cristina.js', 'verboom.js', 'fuerzasarmadas.js', 'streetlife.js', 'arriete.js', 'harbour.js']);
   loadStage(68,'Placing landmarks…');
   await loadScripts(['rinconcillo.js', 'daylight.js', 'punta.js', 'merinies.js', 'principe.js', 'centrohistorico.js',
-    'reconquista.js', 'caridad.js', 'motorworks.js', 'parking.js', 'camara.js', 'getares.js', 'reinacristina.js', 'centenario.js', 'estacionhospital.js', 'estacionmaritima.js',
+    'reconquista.js', 'caridad.js', 'motorworks.js', 'parking.js', 'camara.js', 'getares.js', 'reinacristina.js', 'centenario.js', 'estacionhospital.js', 'estacionmaritima.js', 'accesonorte.js', 'mirador.js', 'italia.js', 'cementerio.js',
     'guardrails.js', 'roadsigns.js', 'roundabouts.js', 'infrastructure.js',
     'coupe.js', 'dashboard.js', 'driver.js']);
   ready3D = true
