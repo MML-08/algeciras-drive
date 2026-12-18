@@ -1,0 +1,111 @@
+import { hub, register } from './hub.js';
+import { CITY } from '../data/city.js';
+register({ get $() { return $ }, get PI() { return PI }, get sin() { return sin }, get cos() { return cos }, get hypot() { return hypot }, get atan2() { return atan2 }, get abs() { return abs }, get min() { return min }, get max() { return max }, get floor() { return floor }, get roads() { return roads }, get buildings() { return buildings }, get areas() { return areas }, get sea() { return sea }, get junctions() { return junctions }, get segments() { return segments }, get index() { return index }, get cellSize() { return cellSize }, get key() { return key }, set key(v) { key = v }, get routes() { return routes }, get nearest() { return nearest }, set nearest(v) { nearest = v } });
+
+const $ = id => document.getElementById(id),
+  PI = Math.PI,
+  {
+    sin,
+    cos,
+    hypot,
+    atan2,
+    abs,
+    min,
+    max,
+    floor
+  } = Math;
+const [roads, buildings, areas, sea] = CITY;
+// The local street extract misspells the avenue name.
+for (const road of roads)
+  if (road[0] === 'Paseo Juan Pérez Arriate') road[0] = 'Avenida Juan Pérez Arriete';
+const junctions = new Map(),
+  segments = [],
+  index = new Map(),
+  cellSize = 120;
+
+function key(x, z, s = cellSize) {
+  return floor(x / s) * 10000 + floor(z / s)
+}
+
+const routes = [];
+for (const [id, [name, w, p]] of roads.entries()) {
+  const route = { id, name, w, length: 0, parts: [] };
+  routes.push(route);
+  for (let i = 2; i < p.length; i += 2) {
+    const x = p[i - 2], z = p[i - 1], X = p[i], Z = p[i + 1], d = hypot(X - x, Z - z);
+    if (!d) continue;
+    let s = {
+      x,
+      z,
+      X,
+      Z,
+      w,
+      d,
+      name,
+      route,
+      start: route.length
+    };
+    route.length += d;
+    route.parts.push(s);
+    segments.push(s);
+    for (let [a, b] of [
+        [x, z],
+        [X, Z]
+      ]) {
+      let k = a + ',' + b,
+        entry = junctions.get(k) || {
+          count: 0,
+          a,
+          b,
+          width: 0,
+          links: []
+        };
+      entry.links.push(s);
+      entry.count++;
+      entry.width = max(entry.width, w);
+      junctions.set(k, entry)
+    }
+    let previous;
+    for (let j = 0; j <= d; j += 40) {
+      let k = key(x + (X - x) * j / d, z + (Z - z) * j / d, 48);
+      if (k === previous) continue;
+      previous = k;
+      if (!index.has(k)) index.set(k, []);
+      index.get(k).push(s)
+    }
+
+  }
+}
+
+// Local queries are used while driving. Only recovery out in the hills
+// needs to search the entire municipality.
+function nearest(x, z, all = false) {
+  let best = Infinity, chosen, hitX, hitZ, distance;
+  function scan(list) {
+    if (!list) return;
+    for (let i = 0; i < list.length; i++) {
+      const s = list[i], dx = s.X - s.x, dz = s.Z - s.z;
+      const t = max(0, min(1, ((x - s.x) * dx + (z - s.z) * dz) / (s.d * s.d)));
+      const X = s.x + t * dx, Z = s.z + t * dz;
+      const d2 = (x - X) ** 2 + (z - Z) ** 2, margin = s.w * .42;
+      if (best + margin <= 0 || d2 >= (best + margin) ** 2) continue;
+      const d = Math.sqrt(d2);
+      if (d - margin < best) {
+        best = d - margin;
+        chosen = s;
+        hitX = X;
+        hitZ = Z;
+        distance = d
+      }
+    }
+  }
+  if (all) scan(segments);
+  else {
+    const k = key(x, z, 48);
+    for (let i = -1; i <= 1; i++)
+      for (let j = -1; j <= 1; j++) scan(index.get(k + i * 10000 + j))
+  }
+  if (chosen) return {s: chosen, x: hitX, z: hitZ, dist: distance}
+}
+
+export { $, PI, sin, cos, hypot, atan2, abs, min, max, floor, roads, buildings, areas, sea, junctions, segments, index, cellSize, key, routes, nearest };

@@ -1,4 +1,1 @@
-"Algeciras Drive.html" -diff -text linguist-generated=true
-flora.js -diff -text linguist-generated=true
-landform.js -diff -text linguist-generated=true
-urban.js -diff -text linguist-generated=true
+src/data/*.js -diff -text linguist-generated=true

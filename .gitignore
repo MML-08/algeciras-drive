@@ -2,3 +2,6 @@ raw.json
 *.osm.pbf
 __pycache__/
 .venv/
+node_modules/
+dist/
+dist-portable/

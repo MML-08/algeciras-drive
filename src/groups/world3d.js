@@ -1,0 +1,20 @@
+// Load group: these modules evaluate in this order when boot.js imports it.
+import { register } from '../core/hub.js';
+import '../scene/world.js';
+import '../scene/panorama.js';
+import '../scene/vegetation.js';
+import '../scene/architecture.js';
+import '../scene/facades.js';
+import '../scene/landmarks.js';
+import '../scene/streets.js';
+import '../scene/waterfront.js';
+import * as urbanData from '../data/urban.js';
+import '../scene/markings.js';
+import '../districts/paseo.js';
+import '../districts/cristina.js';
+import '../districts/verboom.js';
+import '../districts/fuerzasarmadas.js';
+import '../scene/streetlife.js';
+import '../districts/arriete.js';
+import '../scene/harbour.js';
+register(urbanData);

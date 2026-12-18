@@ -1,0 +1,202 @@
+import { hub, register } from '../core/hub.js';
+import { elevation } from '../core/terrain.js';
+import { atan2, floor, hypot, key, max, min, routes } from '../core/network.js';
+import { passages, portBranch } from '../core/roadworks.js';
+import { surfaces } from '../scene/photography.js';
+import { T, box, mesh, pavement, pos, quad } from '../scene/world.js';
+import { roadWidth } from '../scene/markings.js';
+import { lightMaterial } from '../scene/daylight.js';
+register({ get roadCells() { return roadCells }, get rampCuts() { return rampCuts }, get structureMaterial() { return structureMaterial }, get roadPoint() { return roadPoint }, set roadPoint(v) { roadPoint = v }, get roadBand() { return roadBand }, set roadBand(v) { roadBand = v }, get wallTop() { return wallTop }, set wallTop(v) { wallTop = v }, get tunnelPortals() { return tunnelPortals }, set tunnelPortals(v) { tunnelPortals = v }, get roadPortal() { return roadPortal }, set roadPortal(v) { roadPortal = v }, get tunnelWalls() { return tunnelWalls }, set tunnelWalls(v) { tunnelWalls = v }, get bridgeDeck() { return bridgeDeck }, set bridgeDeck(v) { bridgeDeck = v }, get buildStructures() { return buildStructures }, set buildStructures(v) { buildStructures = v } });
+
+// Stream the road hardware with the same cells as the surrounding buildings.
+// The cut on each approach is confined to that tile's existing ground map.
+const roadCells=new Map(), rampCuts=new Map();
+const structureMaterial=new T.MeshBasicMaterial({side:T.DoubleSide,vertexColors:true});
+structureMaterial.onBeforeCompile=shader=>{
+  shader.uniforms.deckAsphalt={value:surfaces.asphalt};
+  shader.fragmentShader='uniform sampler2D deckAsphalt;\n'+shader.fragmentShader.replace(
+    '#include <color_fragment>',`
+    #include <color_fragment>
+    if(abs(diffuseColor.r-diffuseColor.b)<.002 && diffuseColor.r<.4){
+      vec3 grain=texture2D(deckAsphalt,vStreetPos.xz*.16).rgb;
+      diffuseColor.rgb*=clamp(vec3(1.)+1.85*(grain-vec3(.35,.34,.33)),.45,1.52);
+    }
+    `);
+};
+lightMaterial(structureMaterial,'ground');
+
+function roadPoint(p,offset,y=0) {
+  const X=p.x+p.u*offset,Z=p.z+p.v*offset;
+  const h=p.mix===1 ? p.y : p.y*p.mix+elevation(X,Z)*(1-p.mix);
+  return [X,h+.05+y,Z]
+}
+function roadBand(a,b,l,h,r,H,color,shade=1) {
+  quad(roadPoint(a,l,h),roadPoint(b,l,h),roadPoint(b,r,H),roadPoint(a,r,H),color,shade)
+}
+function wallTop(p,r,extra=0) {
+  const q=roadPoint(p,r);
+  q[1]=max(q[1],elevation(q[0],q[2]))+extra;
+  return q
+}
+
+for (const track of passages.values()) {
+  const {half,bridge}=track;
+  for (const section of track.sections) {
+    const {a,b,span}=section;
+    const k=key((a.x+b.x)/2,(a.z+b.z)/2);
+    if (!roadCells.has(k)) roadCells.set(k,[]);
+    roadCells.get(k).push(section);
+    if (span) continue;
+    if (bridge) continue;
+    const path=new Path2D();
+    for (const [p,r] of [[a,-half],[b,-half],[b,half],[a,half]]) {
+      const [x,,z]=roadPoint(p,r);
+      path.lineTo(x,z)
+    }
+    path.closePath();
+    const pad=half+1;
+    for (let i=floor((min(a.x,b.x)-pad)/120);i<=floor((max(a.x,b.x)+pad)/120);i++)
+      for (let j=floor((min(a.z,b.z)-pad)/120);j<=floor((max(a.z,b.z)+pad)/120);j++) {
+        const k=i*10000+j;
+        if (!rampCuts.has(k)) rampCuts.set(k,new Path2D());
+        rampCuts.get(k).addPath(path)
+      }
+  }
+}
+
+function tunnelPortals(track) {
+  return [track.sections.find(s=>s.span),track.sections.findLast(s=>s.span)].map((s,i)=>{
+    const p=i ? s.b : s.a;
+    // Orient the plate to the actual portal plane. Place the other signs
+    // along the curved approach rather than extrapolating the bore axis.
+    const dir=i ? -1 : 1;
+    function approach(distance,right) {
+      const m=p.s-dir*distance;
+      const {a,b,d,dx,dz}=track.sections.find(q=>q.a.s<=m && q.b.s>=m);
+      return {x:a.x+dx*(m-a.s)-dir*dz*right,z:a.z+dz*(m-a.s)+dir*dx*right,
+        y:a.y+(b.y-a.y)*(m-a.s)/d+.05,dx:dx*dir,dz:dz*dir}
+    }
+    return {x:p.x,z:p.z,y:p.y+.05,dx:-dir*p.v,dz:dir*p.u,half:track.half,approach}
+  })
+}
+
+drawTunnelSigns(tunnelPortals(passages.get(1)));
+
+function roadPortal(p,half,detail,sideOfMouth) {
+  const point=(r,y,depth=0)=>{
+    const q=roadPoint(p,r,y);
+    q[0]-=sideOfMouth*p.v*depth;
+    q[2]+=sideOfMouth*p.u*depth;
+    return q
+  };
+  const panel=(l,b,r,t,color)=>quad(point(l,b),point(r,b),point(r,t),point(l,t),color);
+  const crown=max(6.6,max(p.h,p.left,p.right)-p.y+.42);
+  panel(-half-.6,5.38,half+.6,crown-.18,0xbcb9ae);
+  panel(-half-.63,crown-.18,half+.63,crown+.04,0xe3dece);
+  panel(-half-.6,5.2,half+.6,5.38,0x3c4748);
+  for (const side of [-1,1]) {
+    panel(side*half,0,side*(half+.6),5.2,0xa7a59e);
+    if (!detail) continue;
+    for (let j=0;j<12;j++) {
+      const r=side*(half-.015), o=r+side*.31,y=j*.38+.29;
+      quad(point(r,y,.04),point(o,y+.16,.04),point(o,y+.54,.04),point(r,y+.38,.04),j%2 ? 0xf6ce4b : 0x232b30)
+    }
+  }
+}
+function tunnelWalls(section,detail,j) {
+  const {a,b,track,span}=section,w=track.half;
+  if (span) {
+    roadBand(a,b,-w,5.2,w,5.2,0x555f63);
+    if (a.s===track.start) roadPortal(a,w,detail,-1);
+    if (b.s===track.end) roadPortal(b,w,detail,1)
+  }
+  for (const side of [-1,1]) {
+    const r=w*side;
+    if (span) {
+      roadBand(a,b,r,0,r,4.62,j%2 ? 0xb5b8b2 : 0xbec1bc);
+      roadBand(a,b,r,4.62,r-side*.69,5.2,0x969e9d);
+      if (detail) {
+        roadBand(a,b,r-side*.04,1.12,r-side*.04,1.32,0x138c91);
+        roadBand(a,b,r-side*.04,1.34,r-side*.04,1.397,0xf3cb59);
+        roadBand(a,b,r*.64,5.14,r*.64-side*.34,5.14,0x252b30);
+        if (!(j%3)) roadBand(a,b,r*.64-side*.045,5.08,r*.64-side*.286,5.08,0xfff1bc,5.4)
+      }
+    } else {
+      const top=(p,h)=>wallTop(p,r,h);
+      quad(roadPoint(a,r),roadPoint(b,r),top(b,.25),top(a,.25),j%2 ? 0xa2a39b : 0x989d99);
+      quad(top(a,.25),top(b,.25),top(b,.82),top(a,.82),0xc4c3b9);
+      quad(top(a,.82),top(b,.82),wallTop(b,r+side*.32,.82),wallTop(a,r+side*.32,.82),0xdcd9cc);
+      quad(wallTop(a,r+side*.32,.82),wallTop(b,r+side*.32,.82),
+        wallTop(b,r+side*.32,-.4),wallTop(a,r+side*.32,-.4),0x959c99)
+    }
+    roadBand(a,b,r,0,r-side*.36,.16,0x777e81);
+    roadBand(a,b,r-side*.36,.16,r-side*.36,0,0xeee7d2);
+    if (detail && j%2===0) roadBand(a,b,r-side*.09,.5,r-side*.09,.57,0xffb538,1.35)
+  }
+}
+function bridgeDeck(section,detail,j) {
+  const {a,b,track,span}=section,w=track.half;
+  roadBand(a,b,-w,-.72,w,-.72,0x737d80);
+  for (const side of [-1,1]) {
+    const r=w*side;
+    roadBand(a,b,r,-.72,r,0,0xaaa79f);
+    if (!span) {
+      const edge=p=>wallTop(p,r,-.36);
+      const base=p=>{
+        const q=edge(p);
+        q[1]=elevation(q[0],q[2])-.45;
+        return q
+      };
+      quad(base(a),base(b),edge(b),edge(a),0x8c9393)
+    }
+    if (track.fork!=null && a.s>=track.fork-5 && a.s<track.fork+19 &&
+        side===(track===portBranch ? 1 : -1)) continue;
+    roadBand(a,b,r,0,r,.76,0xb3b4af);
+    roadBand(a,b,r,.76,r-side*.21,.76,0xe5e4d8);
+    roadBand(a,b,r-side*.21,.76,r-side*.21,.26,0xb5b5af);
+    roadBand(a,b,r-side*.21,.26,r-side*.38,0,0x8f9697);
+    if (detail) {
+      roadBand(a,b,r-side*.07,.96,r-side*.07,1.08,0x647780);
+      box(a.x+r*a.u,a.y+.79,a.z+r*a.v,.12,.34,.12,0x848f92);
+      if (j%3===0) box(a.x+(r-side*.23)*a.u,a.y+.61,a.z+(r-side*.23)*a.v,.115,.14,.115,0xfeb230)
+    }
+  }
+  if (span && !track.viaduct && j%10===5 && a.s-track.start>9 && track.end-a.s>9) {
+    // Keep pillars off the roads running underneath the span.
+    const list=pavement.get(key(a.x,a.z))?.streets || [];
+    for (const s of list) {
+      if (s.route.structure===track) continue;
+      const t=max(0,min(s.d,(a.x-s.x)*s.dx+(a.z-s.z)*s.dz));
+      if (hypot(a.x-s.x-t*s.dx,a.z-s.z-t*s.dz)<roadWidth(s)*.5+3) return
+    }
+    const yaw=atan2(section.dz,section.dx);
+    box(a.x,a.h-.5,a.z,1.5,a.y-a.h-.24,2.1,0x918e87,yaw);
+    box(a.x,a.y-1.42,a.z,1.89,.8,w*1.6,0xbcb8b0,yaw)
+  }
+}
+
+function buildStructures(cell,id,detail) {
+  const parts=roadCells.get(id);
+  if (!parts) return;
+  for (const section of parts) {
+    const {track,a,b}=section, {half:w,lanes,bridge}=track;
+    const j=section.index;
+    // The bevelled shoulders and the driving surface share cross sections.
+    for (const side of [-1,1]) {
+      roadBand(a,b,0,0,side*w,0,0x686868);
+      if (detail) roadBand(a,b,side*(w-.63),.016,side*(w-.49),.016,0xecebdd)
+    }
+    if (bridge) bridgeDeck(section,detail,j);
+    else tunnelWalls(section,detail,j);
+    if (detail) for (let i=1;i<lanes;i++) {
+      const offset=(i/lanes-.5)*(w*2-1);
+      if (!bridge && !routes[track.id].oneWay) {
+        roadBand(a,b,offset-.16,.015,offset-.045,.015,0xfffae6);
+        roadBand(a,b,offset+.045,.015,offset+.16,.015,0xfffae6)
+      } else if (j%2===0) roadBand(a,b,offset-.078,.015,offset+.078,.015,0xf6f5ea)
+    }
+  }
+  if (pos.length) cell.add(mesh(structureMaterial))
+}
+
+export { roadCells, rampCuts, structureMaterial, roadPoint, roadBand, wallTop, tunnelPortals, roadPortal, tunnelWalls, bridgeDeck, buildStructures };

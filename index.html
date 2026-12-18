@@ -1,7 +1,7 @@
 <!doctype html>
-<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1, user-scalable=no"><title>Algeciras Drive</title>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1, user-scalable=no"><title>Algeciras Drive</title><link rel="icon" href="/favicon.svg" type="image/svg+xml">
 <style>
-@font-face{font-family:Barlow;src:url(barlow.ttf);font-display:swap}@font-face{font-family:Display;src:url(display.ttf);font-display:swap}
+@font-face{font-family:Barlow;src:url(/barlow.ttf);font-display:swap}@font-face{font-family:Display;src:url(/display.ttf);font-display:swap}
 *{box-sizing:border-box;user-select:none;touch-action:none}body{margin:0;background:#91d6f9;color:white;font:16px Barlow,Arial;overflow:hidden;--mint:#57f2cc;--ink:#0b1c2bef;--pad:clamp(16px,2.4vw,36px)}#game,#flat{position:fixed;inset:0;width:100%;height:100%}button,.glass{background:var(--ink);border:1px solid #ffffff30;color:white;border-radius:16px;box-shadow:0 4px 14px #06192d21}button{font:inherit;cursor:pointer;display:grid;place-items:center;width:48px;height:48px;border-radius:14px}button:hover{background:#264059;color:var(--mint)}svg{width:23px;height:23px;fill:none;stroke:currentColor;stroke-width:2;stroke-linecap:round;stroke-linejoin:round}
 #location{position:absolute;top:var(--pad);left:var(--pad);display:flex;align-items:center;padding:13px 22px 14px 16px;gap:12px}#location svg{color:var(--mint);width:29px;height:32px}small{display:block;color:var(--mint);font-size:11px;letter-spacing:2px;margin-bottom:3px}#street{font-size:20px;letter-spacing:-.4px}nav{position:absolute;right:var(--pad);top:var(--pad);display:flex;gap:10px}
 #radar{position:absolute;left:var(--pad);bottom:var(--pad);border:5px solid var(--ink);width:clamp(145px,15vw,214px);height:auto;aspect-ratio:1;border-radius:50%;overflow:hidden;padding:0;outline:1px solid #ffffff70}#mini{width:100%;height:100%}
@@ -97,47 +97,13 @@ body[data-loading] > :not(#intro){visibility:hidden}
 </style></head>
 <body data-loading>
 <section id="intro" aria-label="Loading Algeciras Drive">
-  <video id="tour" muted autoplay playsinline loop poster="tour.jpg" aria-hidden="true">
-    <source media="(prefers-reduced-motion: no-preference)" src="tour.mp4" type="video/mp4">
+  <video id="tour" muted autoplay playsinline loop poster="/tour.jpg" aria-hidden="true">
+    <source media="(prefers-reduced-motion: no-preference)" src="/tour.mp4" type="video/mp4">
   </video>
   <div id="landmark"><svg viewBox="0 0 24 24"><path d="M20 10c0 5-8 12-8 12S4 15 4 10a8 8 0 1 1 16 0Z"/><circle cx="12" cy="10" r="3"/></svg><span>Faro de Punta Carnero</span></div>
   <header><small>CÁDIZ · ESPAÑA</small><h1>Algeciras <em>Drive</em></h1></header>
   <footer><b id="percent">4%</b><span role="status" id="stage">Loading streets…</span><div id="progress"><i></i></div></footer>
 </section>
-<script>
-// This screen is independent of WebGL and the city database. Let the video
-// compositor keep moving while the main thread builds the playable city.
-let opening=document.getElementById('intro');
-function loadStage(progress,label) {
-  if (!opening) return;
-  document.getElementById('stage').textContent=label;
-  document.getElementById('percent').textContent=progress+'%';
-  document.querySelector('#progress i').style.transform='scaleX('+progress/100+')'
-}
-function finishOpening() {
-  if (!opening) return;
-  const screen=opening, video=document.getElementById('tour');
-  loadStage(100,'Ready');
-  opening=null;
-  document.body.removeAttribute('data-loading');
-  video.pause();
-  screen.style.pointerEvents='none';
-  const clear=()=>{
-    video.replaceChildren();
-    video.load();
-    screen.remove()
-  };
-  if (screen.animate && !matchMedia('(prefers-reduced-motion: reduce)').matches)
-    screen.animate([{opacity:1},{opacity:0}],{duration:180,fill:'forwards'}).onfinish=clear;
-  else clear()
-}
-document.getElementById('tour').ontimeupdate=event=>{
-  if (!opening) return;
-  const place=['Faro de Punta Carnero','Plaza Alta','Mercado Torroja'][Math.min(2,Math.floor(event.target.currentTime/3))];
-  const label=document.querySelector('#landmark span');
-  if (place!==label.textContent) label.textContent=place
-};
-</script>
 <canvas id="game"></canvas><canvas id="flat" hidden></canvas>
 <div class="glass" id="flightHelp" hidden><strong>CÁMARA LIBRE</strong><span id="flightPosition"></span><br>
 WASD mover · E/Q subir y bajar · Mayús acelerar · Clic para capturar el ratón · Esc para soltarlo<br>
@@ -170,4 +136,4 @@ WASD mover · E/Q subir y bajar · Mayús acelerar · Clic para capturar el rat�
 <a href="https://www.catastro.hacienda.gob.es/webinspire/" target="_blank">Edificios © Dirección General del Catastro · Ministerio de Hacienda</a></footer>
 </section>
 <section class="glass panel" id="atlas"><small>TELETRANSPORTE</small><h1>Algeciras</h1><div class="row"><div class="mapWrap"><canvas id="big" style="cursor:grab;touch-action:none" width="900" height="900"></canvas><span id="target" hidden></span><div id="mapCtl"><button id="zoomIn" title="Acercar (+)">+</button><button id="zoomOut" title="Alejar (−)">−</button><button id="mapMe" title="Centrar en el coche">◎</button><button id="mapHome" title="Ver toda Algeciras">⌂</button></div></div><div id="places"></div></div><div id="mapHint" style="margin:5px 0;color:#a8eada;font-size:14px"></div><button id="go" class="primary" disabled>Elige un destino en el mapa</button><button id="back">Volver a conducir</button><a href="https://www.openstreetmap.org/copyright" target="_blank">© OpenStreetMap contributors · ODbL</a><br><a href="https://www.catastro.hacienda.gob.es/webinspire/" target="_blank">Edificios © Dirección General del Catastro · Ministerio de Hacienda</a></section></div>
-<script src="terrain.js"></script></body></html>
+<script type="module" src="./src/main.js"></script></body></html>

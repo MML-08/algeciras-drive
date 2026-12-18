@@ -1,8 +1,10 @@
 # Algeciras Drive
 
-Open **Algeciras Drive.html** in a current browser. This portable file includes all code, city data, terrain, textures, fonts and license notices. You can move it to another folder or computer and play offline. The attribution links are optional. WebGL 2 enables 3D. A top-down Canvas 2D view starts automatically if WebGL 2 is unavailable.
+Play online at **https://radami2006.github.io/algeciras-drive/**. Each push to `main` builds the game with GitHub Actions and publishes it on GitHub Pages.
 
-For development, **index.html** runs the same game from the separate source files. The game runs locally, including from a file URL. Browsers without DecompressionStream can play in 2D on level ground with elevation readouts disabled. All runtime assets are included.
+The same site also serves **Algeciras Drive.html**, a portable file with all code, city data, terrain, textures, fonts and license notices. You can download it, move it to another folder or computer and play offline. The attribution links are optional. WebGL 2 enables 3D. A top-down Canvas 2D view starts automatically if WebGL 2 is unavailable.
+
+Browsers without DecompressionStream can play in 2D on level ground with elevation readouts disabled. All runtime assets are included.
 
 ## Driving
 
@@ -30,7 +32,7 @@ Press P or Esc to pause. Choose a graphics mode in the pause menu. The browser r
 
 The loading screen uses a muted local video of in-game camera orbits around the Punta Carnero lighthouse, Plaza Alta and Mercado Torroja. It plays before the city is built and stops as soon as the foreground is ready. Reduced motion uses a still image.
 
-The renderer sleeps when the scene settles, when menus are open and when the page is hidden. To measure moving frame times locally with Python, Playwright and Chrome, run `python benchmark.py`. Use `--short` for three shorter routes, `--quality high` for a single preset or `--standalone` for the portable build. Run `python smoke.py` for the control, terrain, audio and graphics checks.
+The renderer sleeps when the scene settles, when menus are open and when the page is hidden. To measure moving frame times locally with Python, Playwright and Chrome, run `npm run build`, then `python tools/benchmark.py`. Use `--short` for three shorter routes, `--quality high` for a single preset or `--standalone` for the portable build. Run `python tools/smoke.py` for the control, terrain, audio and graphics checks.
 
 You can leave the streets and drive over beaches, squares, parks and hillsides. The map selects the nearest clear patch when a click falls inside a building. The coastline, municipal boundary, buildings and parked vehicles have collision geometry. Small decorative features such as plants and street furniture are passable.
 
@@ -98,20 +100,41 @@ Facade materials include [White Stucco](https://polyhaven.com/a/white_stucco) an
 
 Vegetation uses leaf colour and opacity sheets from [Island Tree 01](https://polyhaven.com/a/island_tree_01) and [Jacaranda Tree](https://polyhaven.com/a/jacaranda_tree), [Palm Tree Bark](https://polyhaven.com/a/palm_tree_bark), [Bark Brown 02](https://polyhaven.com/a/bark_brown_02) and [Grass Ground](https://polyhaven.com/a/grass_ground) from Poly Haven under CC0. Branches, fronds, shrubs and grass tufts use seeded procedural geometry and cutout textures. Their placement and species are illustrative. Visual references include [Parque Maria Cristina](https://www.europasur.es/algeciras/Ayuntamiento-parque-Maria-Cristina-inundacion-borrasca-Nelson-video_0_1889811145.html).
 
-Run `python textures.py` with requests installed to rebuild surfaces.js, masonry.js, leaves.js and flora.js from the Poly Haven API. The game loads the bundled images locally and needs no API access.
+Run `python tools/textures.py` with requests installed to rebuild surfaces.js, masonry.js, leaves.js and flora.js from the Poly Haven API. The game loads the bundled images locally and needs no API access.
 
 ## Development
 
-Run `python standalone.py` after source or asset changes to regenerate the portable HTML using only the Python standard library. Run `python smoke.py --standalone` to test a copy of that file in an empty temporary directory with Chrome offline. The test checks for external resource requests.
+Install [Node.js](https://nodejs.org/) 20 or later and run `npm install` once.
 
-There is no build step to play. To regenerate city.js on Windows, install Python packages osmium, shapely, requests and pyproj, download the Andalucía PBF from Geofabrik as %TEMP%\andalucia.osm.pbf, then run python extract.py followed by python build.py from the project root. The build runs cadastre.py and boundary.py automatically. To refresh building data alone run python cadastre.py after clearing the cached algeciras-bu.zip in the temporary directory. The perimeter is [OSM relation 342446](https://www.openstreetmap.org/relation/342446). Different OSM snapshots may change road geometry or require adjusting handcrafted scenery.
+- `npm run dev` starts a local server with hot reload at http://localhost:5173/.
+- `npm run build` writes the site to `dist/`, including the portable `dist/Algeciras Drive.html`.
+- `npm run preview` serves the finished build.
 
-To regenerate heights.js from city.js, install numpy, Pillow, requests and scipy and run python terrain.py. This downloads 63 IGN elevation tiles once and caches them under the system temporary directory. The compressed grid is bundled with the game.
+### Layout
 
-Run `python urban.py` with the same PBF and raw.json after building city.js to refresh urban.js. The script checks geometries against the local roads before overwriting the supplement.
+- `index.html`: page, HUD, menus and styles. Vite uses it as the entry point.
+- `src/main.js`: entry module. `src/loading.js` runs the loading screen and `src/boot.js` loads the game in stages.
+- `src/groups/`: load groups. Each one imports its modules in execution order. The three 3D groups (`assets3d`, `world3d`, `landmarks3d`) load only when 3D is used.
+- `src/core/`: terrain, street index, collisions, graphics settings and multi-level roads.
+- `src/scene/`: 3D renderer, sky, light, textures, vegetation, buildings, facades, streets and the waterfront.
+- `src/districts/`: hand-modelled neighbourhoods and landmarks.
+- `src/roads/`: guardrails, signs, roundabouts and road structures.
+- `src/vehicle/`: the coupe, the dashboard, the driver figure and the engine and gearbox.
+- `src/play/`: the game loop, controls, the HUD, the map, walking, flight and the 2D view.
+- `src/data/`: generated data modules. Do not edit them by hand. The scripts in `tools/` rebuild them.
+- `public/`: fonts and loading-screen media, copied as they are.
+- `tools/`: Python data pipeline, Playwright tests and the portable-file builder (`portable.mjs`).
 
-Run `python transport.py` with city.js, raw.json and Shapely 2 to regenerate transport.js. The route indices, fork and approaches refer to the current snapshot. Check their joins before using a new extract.
+Modules import what they use from modules that load earlier. A reference to a module that loads later, or to a 3D module that may not be loaded, goes through the shared registry in `src/core/hub.js` (for example `hub.renderer`). Writes to another module's variables also go through it (`hub.flat = true`). Every module registers its top-level bindings there. With `?debug` in the URL, and always in `npm run dev`, they are also exposed as globals for the console and the tests.
 
-Run `python landform.py` after terrain.py to regenerate landform.js. It downloads two elevation cells, the SRTM tile and the local PNOA colour tiles once to the system temporary directory. The regular standalone build uses only the generated files.
+The Python tools run from any folder. To regenerate city.js on Windows, install Python packages osmium, shapely, requests and pyproj, download the Andalucía PBF from Geofabrik as %TEMP%\andalucia.osm.pbf, then run `python tools/extract.py` followed by `python tools/build.py`. The build runs cadastre.py and boundary.py automatically. To refresh building data alone, run `python tools/cadastre.py` after clearing the cached algeciras-bu.zip in the temporary directory. The perimeter is [OSM relation 342446](https://www.openstreetmap.org/relation/342446). Different OSM snapshots may change road geometry or require adjusting handcrafted scenery.
 
-Run python smoke.py with Playwright and Google Chrome installed for a driving, fast travel and graphics smoke test. The printed frame rate is a short local sample while driving along the waterfront. Run `python benchmark.py` for several repeated camera paths in both graphics modes. Use `--short` for a quicker three-route comparison or `--standalone` for the portable file. These samples include scenery streaming and shader work and vary by computer and browser.
+To regenerate heights.js from city.js, install numpy, Pillow, requests and scipy and run `python tools/terrain.py`. This downloads 63 IGN elevation tiles once and caches them under the system temporary directory. The compressed grid is bundled with the game.
+
+Run `python tools/urban.py` with the same PBF and raw.json after building city.js to refresh urban.js. The script checks geometries against the local roads before overwriting the supplement.
+
+Run `python tools/transport.py` with city.js, raw.json and Shapely 2 to regenerate transport.js. The route indices, fork and approaches refer to the current snapshot. Check their joins before using a new extract.
+
+Run `python tools/landform.py` after terrain.py to regenerate landform.js. It downloads two elevation cells, the SRTM tile and the local PNOA colour tiles once to the system temporary directory. The build uses only the generated files.
+
+The tests need Python, Playwright and Google Chrome. Run `npm run build`, then `python tools/smoke.py` for a driving, fast travel and graphics smoke test. It serves `dist/` on a local port. Use `--standalone` to test a copy of the portable file in an empty temporary directory, with Chrome offline and a check for external requests. The printed frame rate is a short local sample while driving along the waterfront. Run `python tools/benchmark.py` for several repeated camera paths in both graphics modes. Use `--short` for a quicker three-route comparison or `--standalone` for the portable file. These samples include scenery streaming and shader work and vary by computer and browser.

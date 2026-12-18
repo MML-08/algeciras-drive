@@ -1,0 +1,62 @@
+import { hub, register } from './core/hub.js';
+import { loadStage } from './loading.js';
+import { gridDepth, gridWidth, unpack } from './core/terrain.js';
+register({ get load3D() { return load3D }, set load3D(v) { load3D = v }, get boot() { return boot }, set boot(v) { boot = v } });
+async function load3D() {
+  loadStage(29,'Loading the coastline…');
+  await import('./groups/assets3d.js');
+  loadStage(40,'Preparing textures…');
+  const [horizonBytes, aerial, materials] = await Promise.all([
+    unpack(hub.bayData), hub.decodePhoto(hub.localPhoto), hub.loadSurfaces()
+  ]);
+  hub.skylineBytes = horizonBytes;
+  hub.orthophoto = new hub.THREE.Texture(aerial);
+  hub.orthophoto.flipY = false;
+  hub.orthophoto.needsUpdate = true;
+  hub.surfaces = materials;
+  loadStage(52,'Building neighbourhoods…');
+  await import('./groups/world3d.js');
+  loadStage(68,'Placing landmarks…');
+  await import('./groups/landmarks3d.js');
+  hub.ready3D = true
+}
+
+async function boot() {
+  // Let the first frame reach the compositor before parsing the road data.
+  if (!document.hidden)
+    await new Promise(resolve=>requestAnimationFrame(()=>setTimeout(resolve,0)));
+  await import('./groups/base.js');
+  loadStage(17,'Reading elevations…');
+  if (typeof DecompressionStream==='undefined') {
+    // Older browsers can still use the street network and footprint data.
+    // Leave altitude readouts off rather than inventing a terrain profile.
+    hub.unavailable=hub.flat=true;
+    hub.$('grade').hidden=true
+  } else {
+    hub.flat = hub.flat || !hub.openGraphics();
+    hub.elevations = new Int16Array(await unpack(hub.reliefData));
+    if (hub.elevations.length !== gridWidth * gridDepth) throw Error('Incomplete elevation grid');
+    for (let i = 0; i < hub.elevations.length; i += gridWidth) {
+      for (let j = i + 1; j < i + gridWidth; j++) hub.elevations[j] += hub.elevations[j - 1]
+    }
+  }
+  await import('./groups/roadworks.js');
+  if (!hub.flat) {
+      try { await load3D() }
+      catch (error) {
+        console.warn('Using the 2D city because 3D assets could not be loaded.',error);
+        hub.unavailable=hub.flat=true
+      }
+  }
+  loadStage(84,'Preparing your car…');
+  await import('./groups/play.js')
+}
+boot().catch(error => {
+  document.getElementById('stage').textContent =
+    'Could not load the city. Use a current browser and keep the game files together.';
+  document.getElementById('percent').hidden=true;
+  document.getElementById('tour').pause();
+  console.error(error)
+});
+
+export { load3D, boot };
