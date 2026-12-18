@@ -1,6 +1,6 @@
 # Algeciras Drive
 
-Play online at **https://radami2006.github.io/algeciras-drive/**. Each push to `main` builds the game with GitHub Actions and publishes it on GitHub Pages.
+Play online at **https://radami2006.github.io/algeciras-drive/**. GitHub Pages serves the `gh-pages` branch. Each push to `main` builds the game with GitHub Actions and publishes it there, and `npm run deploy` does the same from a local copy.
 
 The same site also serves **Algeciras Drive.html**, a portable file with all code, city data, terrain, textures, fonts and license notices. You can download it, move it to another folder or computer and play offline. The attribution links are optional. WebGL 2 enables 3D. A top-down Canvas 2D view starts automatically if WebGL 2 is unavailable.
 
@@ -109,6 +109,7 @@ Install [Node.js](https://nodejs.org/) 20 or later and run `npm install` once.
 - `npm run dev` starts a local server with hot reload at http://localhost:5173/.
 - `npm run build` writes the site to `dist/`, including the portable `dist/Algeciras Drive.html`.
 - `npm run preview` serves the finished build.
+- `npm run deploy` builds and publishes `dist/` to the `gh-pages` branch.
 
 ### Layout
 

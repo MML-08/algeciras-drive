@@ -9,7 +9,8 @@
     "build:portable": "vite build --mode portable && node tools/portable.mjs",
     "preview": "vite preview",
     "smoke": "python tools/smoke.py",
-    "benchmark": "python tools/benchmark.py"
+    "benchmark": "python tools/benchmark.py",
+    "deploy": "npm run build && node tools/deploy.mjs"
   },
   "dependencies": {
     "three": "0.160.0"
