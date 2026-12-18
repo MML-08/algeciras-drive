@@ -48,7 +48,7 @@ parkingRow(-141, -63, -.63, 27);
 // and markings continuous when a street crosses a terrain tile boundary.
 function roadWear(c, s, line) {
   if (s.w < 4 || s.d < 2) return;
-  const w = s.w === 10 ? 7.5 : s.w,
+  const w = roadWidth(s),
     half = w * .5;
   for (const sign of [-1, 1]) {
     line(s, .33, '#16161755', sign * (half - .17));

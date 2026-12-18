@@ -12,6 +12,7 @@ function spawn(X = -660, Z = -1050, a, look) {
   let s = near.s;
   angle = camAngle = a ?? atan2(s.X - s.x, s.z - s.Z);
   speed = steer = 0;
+  carPassage=null;
   resetEngine();
   if (X === -660) x += 1.95;
   if (X === -660 && cos(angle) < 0) angle = camAngle = angle + PI;
@@ -22,7 +23,8 @@ function spawn(X = -660, Z = -1050, a, look) {
   if (clear) {
     x = clear.x;
     z = clear.z;
-    near = nearest(x, z)
+    carPassage=clear.track || null;
+    near = roadName(x,z,carPassage)
   }
   if (!flat) lastChunk = null;
   if (walker) {
@@ -35,6 +37,14 @@ function spawn(X = -660, Z = -1050, a, look) {
 }
 
 function reset() {
+  if (carPassage) {
+    const hit=projectRoad(x,z,carPassage,3);
+    if (hit) {
+      const {dx,dz}=hit.part, yaw=atan2(dx,-dz);
+      angle=yaw+(cos(angle-yaw)<0 ? PI : 0);
+      return teleport({x:x-dz*hit.offset,z:z+dx*hit.offset,track:carPassage})
+    }
+  }
   near = nearest(x, z, true);
   let s = near.s,
     a = atan2(s.X - s.x, s.z - s.Z);
@@ -54,7 +64,7 @@ function toggleFlight() {
   if (flat) return;
   if (flight) {
     const p=camera.position, yaw=-flight.yaw;
-    const spot=freeSpot(p.x,p.z,yaw);
+    const spot=freeSpot(p.x,p.z,yaw,false,flight.track);
     if (!spot) {
       teleportNotice('No hay sitio para el coche · Vuela a tierra o pulsa M');
       return
@@ -80,7 +90,7 @@ function toggleFlight() {
   setBrake(false);
   if (driver) driver.visible=false;
   const rotation = new T.Euler().setFromQuaternion(camera.quaternion, 'YXZ');
-  flight = {yaw: rotation.y, pitch: rotation.x, pointerY: 0};
+  flight = {yaw: rotation.y, pitch: rotation.x, pointerY: 0, track:walker ? walker.track : carPassage};
   mode = 'flight';
   updateControls()
 }
@@ -94,8 +104,13 @@ function fly(dt,now,force) {
   const step = dt * (keys.shift ? 55 : 11) / max(1, hypot(side,forward,up));
   p.x += step * (side*cos(f.yaw) - forward*sin(f.yaw));
   p.z -= step * (side*sin(f.yaw) + forward*cos(f.yaw));
-  const groundHeight = elevation(p.x,p.z);
-  p.y = max(.4, groundHeight + .4, p.y + step*up);
+  const q=projectRoad(p.x,p.z,f.track);
+  if (!q || q.s===0 || q.s===q.track.length) f.track=null;
+  else if (q.track.bridge ? p.y>=q.y-.2 : !q.part.span && p.y<q.y+5.2) f.track=q.track;
+  const groundHeight = deckHeight(p.x,p.z,f.track);
+  p.y = max(groundHeight + .4, p.y + step*up);
+  if (f.track && !f.track.bridge && q.part.span) p.y=min(p.y,groundHeight+4.96);
+  if (!f.track) p.y=max(.4,p.y);
   camera.rotation.set(f.pitch,f.yaw,0,'YXZ');
   refresh(p.x,p.z);
   sky.position.copy(p);
@@ -198,7 +213,7 @@ function drive(dt, updateRoad=true) {
   const response=input ? 16/(1+abs(speed)*.013) : 19;
   steer += (input-steer)*min(1,dt*response);
   if (abs(input-steer)<.001) steer=input;
-  const grade=slope(x,z,angle);
+  const grade=roadSlope(x,z,angle,4,carPassage);
   powertrain(dt,grade,gas,brake,hand,turbo);
   setBrake(!!(hand || brake));
   // Fast turn-in for city corners. Taper the maximum steering angle gently
@@ -210,7 +225,7 @@ function drive(dt, updateRoad=true) {
     const advance = speed * dt / Math.sqrt(1 + grade * grade);
     const X = x + sin(angle) * advance,
       Z = z - cos(angle) * advance;
-    const result = resolveMove(X, Z, angle);
+    const result = resolveMove(X,Z,angle,false,false,carPassage);
     if (!result) speed = 0;
     else {
       if (result.contact) {
@@ -220,7 +235,8 @@ function drive(dt, updateRoad=true) {
       }
       x = result.x;
       z = result.z;
-      if (updateRoad) near = nearest(x, z)
+      carPassage=result.track || null;
+      if (updateRoad) near=roadName(x,z,carPassage)
     }
   }
   if (gas || brake || input || keys.q || keys.e || drag !== null) overview = null;
@@ -240,10 +256,10 @@ function render() {
   if (flat) return drawFlat();
   const px=walker?.x ?? x, pz=walker?.z ?? z;
   refresh(px,pz);
-  const altitude = elevation(x, z), groundHeight = walker ? elevation(px,pz) : altitude;
+  const altitude=deckHeight(x,z,carPassage), groundHeight=walker ? deckHeight(px,pz,walker.track) : altitude;
   scene.fog.color.setHex(groundHeight>95 ? 0x929f9d : 0xb8cdd8);
-  const pitch = Math.atan(slope(x, z, angle, 2));
-  const bank = Math.atan(slope(x, z, angle + PI / 2, 2.4));
+  const pitch = Math.atan(roadSlope(x,z,angle,2,carPassage));
+  const bank = Math.atan(roadSlope(x,z,angle+PI/2,2.4,carPassage));
   reversing.value=speed<-.1 ? 1 : 0;
   car.position.set(x, altitude + .04, z);
   const lean=min(1,abs(speed)/12);
@@ -268,16 +284,21 @@ function render() {
 
 function chaseCamera(altitude) {
   let dist = [7.25, 9.5][view], height = [3.15, 5.6][view];
-  let clearance = cameraClearance(x, z, camAngle, dist);
+  if (carPassage && !carPassage.bridge) {
+    dist=min(dist,6.6);
+    height=min(height,view ? 3.65 : 2.84)
+  }
+  let clearance=trackClearance(x,z,camAngle,dist,carPassage);
   let tilt = Math.atan2(height - 1.6, clearance) - Math.atan2(height - 1.6, dist);
   dist = clearance;
   const cx = x - sin(camAngle) * dist,
     cz = z + cos(camAngle) * dist;
-  const grade = slope(x, z, camAngle, 8);
-  const eye = max(altitude + height - grade * dist, elevation(cx, cz) + 1.15);
+  const grade = roadSlope(x,z,camAngle,8,carPassage);
+  const floor=deckHeight(cx,cz,carPassage);
+  const eye = carPassage ? floor+height : max(altitude + height - grade * dist, floor + 1.15);
   camera.position.set(cx, eye, cz);
   camera.rotation.order = 'YXZ';
-  camera.rotation.set(-[.164, .3][view] - tilt + Math.atan((altitude + height - eye) / dist), -
+  camera.rotation.set(-(carPassage && !carPassage.bridge ? [.164,.234][view] : [.164,.3][view]) - tilt + Math.atan((altitude + height - eye) / dist), -
     camAngle, 0)
 }
 
@@ -394,7 +415,8 @@ function gps(big = false) {
         11: [-800, -400],
         12: [-870, 420],
         13: [0,-540],
-        14: [880,-530]
+        14: [880,-530],
+        16: [-340,210]
       };
       if (offsets[i] && ratio > .44) {
         c.strokeStyle = '#f9c14c';
@@ -473,8 +495,9 @@ function setText(id,value) {
 
 function hud() {
   const X=walker?.x ?? x, Z=walker?.z ?? z, a=walker?.yaw ?? angle;
-  const km = Math.round(abs(speed)*3.6), percent = Math.round(slope(X,Z,a,7)*100);
-  setText('grade',Math.round(elevation(X,Z))+' m  ·  '+(percent>0 ? '+' : '')+percent+'%');
+  const track=walker ? walker.track : carPassage;
+  const km = Math.round(abs(speed)*3.6), percent = Math.round(roadSlope(X,Z,a,7,track)*100);
+  setText('grade',Math.round(deckHeight(X,Z,track))+' m  ·  '+(percent>0 ? '+' : '')+percent+'%');
   const roadName = near && near.dist < near.s.w / 2 + 1.5 ? near.s.name : '';
   const landmark = places.find(([,u,v]) => (u-X)**2+(v-Z)**2<90**2);
   const waterfront = X > -490 && X < -305 && Z < -110 && Z > -830;
@@ -610,6 +633,7 @@ window.onkeydown = e => {
     if (jump) {
       const [X,Z,yaw]=jump;
       camera.position.set(X,elevation(X,Z)+13,Z);
+      flight.track=null;
       flight.yaw=yaw;
       flight.pitch=-.32
     }
@@ -712,7 +736,7 @@ function frame(now) {
       else drive(step,dt<=step);
       dt-=step
     }
-    if (walker) near=nearest(walker.x,walker.z);
+    if (walker) near=roadName(walker.x,walker.z,walker.track);
     const input=keys.w || keys.s || keys.arrowup || keys.arrowdown;
     moving=walker ? !!(input || keys.a || keys.d || keys.q || keys.e || keys.arrowleft || keys.arrowright) :
       !!(speed || input || keys.shift || boost || flameTime || turningCamera || steer!==oldSteer);
@@ -749,7 +773,11 @@ const places = [
   ['El Corte Inglés', -661, -1026, .06, -1.94],
   ['Teatro Florida', -785, 287, 4.8, 3.98],
   ['Virgen del Carmen', -508, -258.7, .06],
-  ['Llano Amarillo', -391, -397, .14]
+  ['Llano Amarillo', -391, -397, .14],
+  ['Túnel de Acceso Norte',-1090,-2888,-1.553],
+  ['Avenida Agua Marina',-2252,-66,1.63],
+  ['Puente de La Juliana',-705,1685,1.005],
+  ['A-7 · Nudo Sur',-1714,2450,.5]
 ];
 places.forEach(([n, X, Z, a, look], i) => {
   let b = document.createElement('button');
@@ -918,6 +946,7 @@ function teleport(spot) {
   if (flight) {
     const p=camera.position;
     const height=max(13,p.y-elevation(p.x,p.z));
+    flight.track=null;
     p.set(spot.x,elevation(spot.x,spot.z)+height,spot.z);
     closeMenu();
     teleportNotice('Teletransporte completado');
@@ -926,15 +955,17 @@ function teleport(spot) {
   if (walker) {
     walker.x=spot.x;
     walker.z=spot.z;
+    walker.track=spot.track || null;
     walker.heading=walker.yaw;
     walker.pitch=-.12
   } else {
     x=spot.x;
     z=spot.z;
+    carPassage=spot.track || null;
     camAngle=angle;
     overview=null
   }
-  near=nearest(spot.x,spot.z);
+  near=roadName(spot.x,spot.z,spot.track);
   speed=steer=0;
   resetEngine();
   if (!flat) lastChunk=null;

@@ -281,13 +281,14 @@ function distantGround(shader) {
 }
 function surfaceTexture(x, z, detail) {
   let tile = pavement.get(key(x, z));
+  const cuts=rampCuts.get(key(x,z));
   const promenade = x >= -600 && x <= -300 && z >= -840 && z < -120;
   const size = tile?.streets.length || promenade ? (lite ? 320 : detail ? (low ? 512 : 960) : 192) :
     tile?.walks.length ? (detail ? (lite ? 256 : 512) : 192) : 96;
   const canvas = document.createElement('canvas');
   canvas.width = canvas.height = size + 4;
   const c = canvas.getContext('2d', {
-    alpha: false
+    alpha: !!cuts
   });
   c.fillStyle = z > 4800 || x < -4100 ? '#989568' : '#c9bba5';
   c.fillRect(0, 0, size + 4, size + 4);
@@ -315,6 +316,13 @@ function surfaceTexture(x, z, detail) {
   if(detail) shadeWalls(c,tile);
   paintTreeWells(c,detail);
   if (tile?.parking.length) paintParkedShadows(c, tile.parking);
+  if (cuts) {
+    c.globalCompositeOperation='destination-out';
+    c.fillStyle=c.strokeStyle='#000';
+    c.lineWidth=.14;
+    c.fill(cuts);
+    c.stroke(cuts)
+  }
   const tex = new T.CanvasTexture(canvas);
   tex.colorSpace = T.SRGBColorSpace;
   tex.flipY = false;
@@ -349,6 +357,7 @@ function patchGeometry(x,z) {
 function ground(x, z, detail, geometry) {
   const m = new T.MeshBasicMaterial({
     map: surfaceTexture(x, z, detail),
+    alphaTest:rampCuts.has(key(x,z)) ? .5 : 0,
     fog: false,
     vertexColors: true
   });
@@ -472,6 +481,7 @@ function buildCell(job) {
   cell.add(ground(gx,gz,detail,patch?.geometry));
   if (pos.length) cell.add(mesh());
   flushFronts(cell);
+  buildStructures(cell,id,detail);
   if (patch) scene.remove(patch);
   if (old) old.visible=false;
   const image=cell.children[0].material.map.image;

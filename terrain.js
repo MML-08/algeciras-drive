@@ -80,7 +80,9 @@ async function load3D() {
     'cristina.js', 'verboom.js', 'fuerzasarmadas.js', 'streetlife.js', 'arriete.js', 'harbour.js']);
   loadStage(68,'Placing landmarks…');
   await loadScripts(['rinconcillo.js', 'daylight.js', 'punta.js', 'merinies.js', 'principe.js', 'centrohistorico.js',
-    'reconquista.js', 'caridad.js', 'motorworks.js', 'parking.js', 'camara.js', 'coupe.js', 'dashboard.js', 'driver.js']);
+    'reconquista.js', 'caridad.js', 'motorworks.js', 'parking.js', 'camara.js', 'getares.js', 'reinacristina.js', 'centenario.js', 'estacionhospital.js', 'estacionmaritima.js',
+    'guardrails.js', 'roadsigns.js', 'roundabouts.js', 'infrastructure.js',
+    'coupe.js', 'dashboard.js', 'driver.js']);
   ready3D = true
 }
 
@@ -88,7 +90,7 @@ async function boot() {
   // Let the first frame reach the compositor before parsing the road data.
   if (!document.hidden)
     await new Promise(resolve=>requestAnimationFrame(()=>setTimeout(resolve,0)));
-  await loadScripts(['city.js','heights.js','network.js','boundary.js','roam.js','graphics.js']);
+  await loadScripts(['city.js','heights.js','network.js','boundary.js','roam.js','graphics.js','transport.js']);
   loadStage(17,'Reading elevations…');
   if (typeof DecompressionStream==='undefined') {
     // Older browsers can still use the street network and footprint data.
@@ -102,13 +104,14 @@ async function boot() {
     for (let i = 0; i < elevations.length; i += gridWidth) {
       for (let j = i + 1; j < i + gridWidth; j++) elevations[j] += elevations[j - 1]
     }
-    if (!flat) {
+  }
+  await loadScripts(['roadworks.js']);
+  if (!flat) {
       try { await load3D() }
       catch (error) {
         console.warn('Using the 2D city because 3D assets could not be loaded.',error);
         unavailable=flat=true
       }
-    }
   }
   loadStage(84,'Preparing your car…');
   await loadScripts(['flat.js', 'walking.js', 'engine.js', 'game.js'])

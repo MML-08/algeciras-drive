@@ -143,13 +143,13 @@ async function graphics(choice) {
     }
     if (unavailable) return showQuality();
     // Loading the detailed city adds parked cars and other obstacles.
-    const spot=freeSpot(x,z,angle);
-    if (spot) { x=spot.x; z=spot.z }
+    const spot=freeSpot(x,z,angle,false,carPassage);
+    if (spot) { x=spot.x; z=spot.z; carPassage=spot.track || null }
     if (walker) {
-      const step=freeSpot(walker.x,walker.z,walker.yaw,true);
-      if (step) Object.assign(walker,step)
+      const step=freeSpot(walker.x,walker.z,walker.yaw,true,walker.track);
+      if (step) Object.assign(walker,step,{track:step.track || null})
     }
-    near=nearest(walker?.x ?? x,walker?.z ?? z)
+    near=roadName(walker?.x ?? x,walker?.z ?? z,walker ? walker.track : carPassage)
   }
   quality=choice;
   flat=choice==='2d';

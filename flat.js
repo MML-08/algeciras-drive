@@ -96,6 +96,12 @@ function drawDistrict(X,Z,scale) {
   const roofs=['#e5c4a4','#d99778','#e6dbc4','#c88467','#f3e8cf'];
   for (const block of blocks) {
     const obj=streetPath(block.p);
+    if (block.p.length===4) {
+      c.lineWidth=.42;
+      c.strokeStyle='#c2cacc';
+      c.stroke(obj);
+      continue
+    }
     obj.closePath();
     c.save();
     c.translate(.68,1.05);
@@ -120,7 +126,27 @@ function drawDistrict(X,Z,scale) {
     }
     c.stroke(obj)
   }
-  flatTile={canvas:tile,X,Z,scale,r}
+  // Show the current level over any intersecting streets or buildings.
+  const active=walker ? walker.track : carPassage;
+  for (const track of passages.values()) {
+    if (track!==active && (!track.bridge || active)) continue;
+    if (!track.nodes.some(p=>abs(p.x-X)<r+10 && abs(p.z-Z)<r+10)) continue;
+    c.lineCap='butt';
+    const path=track.path ||= streetPath(track.nodes.flatMap(p=>[p.x,p.z]));
+    for (const [w,color] of [[.5,'#18252a99'],[0,'#e1dccc'],[-.78,track.bridge ? '#53636c' : '#303e4b']]) {
+      c.lineWidth=track.half*2+w;
+      c.strokeStyle=color;
+      c.stroke(path)
+    }
+    if (track.lanes>1) {
+      c.lineWidth=.16;
+      c.strokeStyle='#f6e8bd';
+      if (track.bridge) c.setLineDash([3,3]);
+      c.stroke(path);
+      c.setLineDash([])
+    }
+  }
+  flatTile={canvas:tile,X,Z,scale,r,active}
 }
 
 function drawFlat() {
@@ -128,7 +154,7 @@ function drawFlat() {
   const c=canvas.getContext('2d',{alpha:false});
   const X=walker?.x ?? x, Z=walker?.z ?? z, yaw=walker?.yaw ?? camAngle;
   const scale=max(w,h)/(walker ? [52,94,160] : [105,170,65])[flatZoom];
-  if (!flatTile || flatTile.scale!==scale ||
+  if (!flatTile || flatTile.scale!==scale || flatTile.active!==(walker ? walker.track : carPassage) ||
     max(abs(X-flatTile.X),abs(Z-flatTile.Z))>flatTile.r*.19) drawDistrict(X,Z,scale);
   c.setTransform(1,0,0,1,0,0);
   c.translate(w*.5,h*.56);

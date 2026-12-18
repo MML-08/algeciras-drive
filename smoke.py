@@ -208,6 +208,48 @@ with TemporaryDirectory() as isolated, sync_playwright() as pw:
         assert page.evaluate("walker && accessibleFromCar(walker.x,walker.z)"), i
         page.keyboard.press("g")
         assert page.evaluate("!walker")
+    # Follow the mapped centrelines in both directions. The southern port
+    # branch starts on another deck, not on the ground.
+    road_errors=page.evaluate("""() => {
+      const failures=[];
+      for (const tr of passages.values()) for (const dir of [1,-1]) {
+        let track=dir>0 && tr===portBranch ? southDeck : null;
+        const order=dir>0 ? tr.sections : tr.sections.slice().reverse();
+        trace: for (const q of order) for (let i=.1;i<q.d;i+=.5) {
+          const t=dir>0 ? i : q.d-i;
+          const X=q.a.x+t*q.dx,Z=q.a.z+t*q.dz;
+          const hit=resolveMove(X,Z,atan2(dir*q.dx,-dir*q.dz),false,false,track);
+          if (hit?.track!==tr || hit.contact || !Number.isFinite(deckHeight(X,Z,tr))) {
+            failures.push([tr.id,dir,q.a.s+t,hit?.track?.id]);
+            break trace
+          }
+          track=hit.track
+        }
+      }
+      return failures
+    }""")
+    assert not road_errors, road_errors
+    assert page.evaluate("""() => {
+      if (guardrailStats.metres<10000 || passages.size<26) return false;
+      const tunnel=passages.get(1);
+      spawn(...places[15].slice(1));
+      keys.w=true;
+      for (let i=0;i<900 && x>-1220;i++) drive(1/90);
+      keys.w=false;
+      if (carPassage!==tunnel || x>-1220 || elevation(x,z)-deckHeight(x,z,tunnel)<5 ||
+          resolveMove(x,z,angle)?.track) return false;
+      reset();
+      render();
+      const ground=deckHeight(x,z,tunnel);
+      if (carPassage!==tunnel || camera.position.y>=ground+5.2) return false;
+      toggleVehicle();
+      if (walker?.track!==tunnel) return false;
+      toggleVehicle();
+      toggleFlight();
+      fly(0,performance.now(),true);
+      toggleFlight();
+      return carPassage===tunnel && !walker && !flight
+    }""")
     # Click into open terrain, zoom around the cursor, drive without any
     # nearby road and use the recovery control.
     page.keyboard.press("m")

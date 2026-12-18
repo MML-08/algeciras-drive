@@ -272,6 +272,8 @@ const ocean = new T.Mesh(waterGrid,new T.ShaderMaterial({
       float d=length(ray);
       vec3 V=ray/d;
       vec2 uv=w.xz;
+      // The two inland bores at La Menacha dip below the bay plane.
+      if(all(lessThan(abs(uv-vec2(-1768.,-3466.)),vec2(58.,48.)))) discard;
       float a=texture2D(grain,uv*vec2(.022,.003)+swell*vec2(.0003,.0012)).r-.5;
       float b=texture2D(grain,mat2(.041,.032,-.032,.041)*uv+vec2(.003,.002)*swell).r-.5;
       float c=texture2D(grain,uv*vec2(.0053,.0013)+vec2(.0001,.00052)*swell).r-.5;

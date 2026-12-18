@@ -3,6 +3,12 @@
 // clipped into ground tiles, so bends, cell boundaries and LODs agree.
 const laneInk = '#e3e1d8';
 function roadWidth(s) {
+  const route=s.route || s;
+  if (route.highwayRef && !route.ring) {
+    if (route.structure) return route.structure.half*2;
+    if (route.oneWay) return route.lanes===1 ? 4.85 : route.lanes*3.47+1.36;
+    return max(7.5,route.lanes*3.45+1)
+  }
   return s.w === 10 ? 7.5 : s.w
 }
 
@@ -99,6 +105,7 @@ function nearbyStreets(s) {
       const bucket = index.get(id + i*10000 + j);
       if (!bucket) continue;
       for (const n of bucket) {
+        if (n.route.structure) continue;
         if (n === s || n === s.before || n === s.after || (n.route.ring && s.route.ring)) continue;
         if (n.route === s.route && abs(s.start - n.start) < 17) continue;
         if (max(n.x,n.X)+10 < min(s.x,s.X) || min(n.x,n.X)-10 > max(s.x,s.X) ||
@@ -181,6 +188,7 @@ function curb(s, other, side) {
 
 function placeMarkings() {
   for (const s of segments) {
+    if (s.route.structure) continue;
     if (s.w < 9 && !s.route.ring) continue;
     const other = nearbyStreets(s);
     const w = roadWidth(s);
@@ -191,7 +199,7 @@ function placeMarkings() {
     }
     const waterfrontRing = s.route.ring && (s.name === 'Glorieta Ave María' ||
       hypot(s.x+506.4,s.z+476.45) < 14);
-    const n = waterfrontRing ? 1 : min(s.route.lanes,3);
+    const n = waterfrontRing ? 1 : min(s.route.lanes,s.route.highwayRef ? 4 : 3);
     for (let lane=1; lane<n; lane++) {
       stripe(s,other,(lane/n-.5)*w,s.route.ring ? [1.6,3.2] : [3.25,4],.155)
     }
@@ -204,6 +212,7 @@ function paintStreets(c, tile, x, z, detail) {
     [3.8, '#c2b198'], [.67, '#aba79c'], [.48, '#d3cbbb'], [.16, '#414141'], [0, '#696969']
   ]) {
     for (const path of tile.paths) {
+      if (path.structure) continue;
       const shoulder = path.country && extra>.17;
       c.strokeStyle = shoulder ? (extra>1?'#99896e':'#8c8171') : color;
       c.lineWidth = roadWidth(path)+(shoulder ? extra*.52 : extra);
@@ -221,7 +230,7 @@ function paintStreets(c, tile, x, z, detail) {
     c.strokeStyle = color;
     c.stroke()
   }
-  if (detail) for (const s of tile.streets) roadWear(c,s,line);
+  if (detail) for (const s of tile.streets) if (!s.route.structure) roadWear(c,s,line);
   c.strokeStyle = laneInk;
   for (const m of tile.markings) {
     if (m.dash) {

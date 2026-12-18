@@ -120,8 +120,10 @@ function cameraClearance(x, z, a, d) {
   return d
 }
 
-function resolveMove(X, Z, a, placing = false, walking = false) {
+function resolveMove(X, Z, a, placing = false, walking = false, track = null) {
   if (!insideTown(X, Z) || elevation(X, Z) < .1 || (!elevations && insideRing(X,Z,sea))) return null;
+  const deck=roadMove(X,Z,a,placing,walking,track);
+  if (deck!==undefined) return deck;
   const list = solids.get(key(X, Z, obstacleCell)) || noObstacles;
   const radius = walking ? .32 : 1.02, reach = walking ? 0 : 1;
   const dx = sin(a) * 1.14, dz = -cos(a) * 1.14;
@@ -170,13 +172,13 @@ function resolveMove(X, Z, a, placing = false, walking = false) {
   }
 }
 // Choose a clear spot near the selected map point, never inside a footprint.
-function freeSpot(X, Z, a, walking = false) {
+function freeSpot(X, Z, a, walking = false, track = null) {
   if (!insideTown(X, Z)) return null;
   for (let radius = 0; radius <= 75; radius += 3) {
     const steps = max(1, radius * 2);
     for (let i = 0; i < steps; i++) {
       const b = i * PI * 2 / steps;
-      const pt = resolveMove(X + radius * cos(b), Z + radius * sin(b), a, true, walking);
+      const pt = resolveMove(X + radius * cos(b), Z + radius * sin(b), a, true, walking, track);
       if (pt && (!walking || outsideCoupe(pt.x,pt.z))) return pt
     }
   }

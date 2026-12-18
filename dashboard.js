@@ -140,7 +140,8 @@ mirrorBack.add(mirrorGlass);
 let lastCluster='';
 function drawCluster(km,percent){
   const gear=gearLabel();
-  const key=km+' '+gear+' '+percent+' '+Math.round(elevation(x,z));
+  const altitude=Math.round(deckHeight(x,z,carPassage));
+  const key=km+' '+gear+' '+percent+' '+altitude;
   if(key===lastCluster)return;
   lastCluster=key;
   const c=instruments.getContext('2d');
@@ -165,7 +166,7 @@ function drawCluster(km,percent){
   label(gear,108,148,65,'#82e8ce');
   label('PENDIENTE',584,109,16,'#a8b5bd');
   label((percent>0?'+':'')+percent+'%',581,154,38);
-  label(Math.round(elevation(x,z))+' m',581,197,23,'#b1cecc');
+  label(altitude+' m',581,197,23,'#b1cecc');
   instrumentMap.needsUpdate=true
 }
 function driverCamera(onFoot=false) {

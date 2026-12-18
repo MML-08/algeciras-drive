@@ -7,10 +7,10 @@ For development, **index.html** runs the same game from the separate source file
 ## Driving
 
 - W/S or ↑/↓ to accelerate, brake and reverse. A/D or ←/→ to steer.
-- Hold Shift to accelerate with turbo. The boost gauge shows pressure. The six-speed automatic gearbox downshifts under braking. X requests an earlier downshift when it is safe for the engine. Hard shifts and lifting off at high revs can produce a pop and flames at both tailpipes. While the turbo is charging, a blue jet burns from the centre nozzle. V toggles the engine, turbo and road sound.
+- Hold Shift to accelerate with turbo. The boost gauge shows pressure. The six-speed automatic gearbox downshifts under braking. X requests an earlier downshift when it is safe for the engine. Hard shifts and lifting off at high revs can produce a pop and flames at both tailpipes. V toggles the engine, turbo and road sound.
 - Space applies the handbrake. R centers the car on the nearest street.
 - Click the scene to capture the mouse. Move it to look around without dragging. Click again to center the driving camera. Esc releases the cursor. Dragging, Q/E and touch controls also work. C cycles through four driving views or changes zoom in 2D.
-- M opens the map with 15 fast-travel stops. Drag to pan, scroll to zoom, then select a destination and confirm it with Enter or the travel button. Right-click the minimap for a nearby jump. Opening the map releases the cursor.
+- M opens the map with 19 fast-travel stops. Drag to pan, scroll to zoom, then select a destination and confirm it with Enter or the travel button. Right-click the minimap for a nearby jump. Opening the map releases the cursor.
 
 ## On foot and in flight
 
@@ -34,7 +34,13 @@ The renderer sleeps when the scene settles, when menus are open and when the pag
 
 You can leave the streets and drive over beaches, squares, parks and hillsides. The map selects the nearest clear patch when a click falls inside a building. The coastline, municipal boundary, buildings and parked vehicles have collision geometry. Small decorative features such as plants and street furniture are passable.
 
-This is a stylized arcade free drive. Streets are widened, and nearby roads can connect where real roads pass over each other. Driving is allowed in both directions. Building heights, unmapped frontages, monuments and the distant skyline are artistic approximations. The playable road network is clipped to the Algeciras municipal boundary. There is no live traffic or navigation service.
+This is a stylized arcade free drive. Some streets are widened and unmodelled crossings can still connect at ground level. Driving is allowed in both directions. Building heights, unmapped frontages, monuments and the distant skyline are artistic approximations. The playable road network is clipped to the Algeciras municipal boundary. There is no live traffic or navigation service.
+
+## Tunnels and bridges
+
+Use the Acceso Norte, Avenida Agua Marina, Puente de La Juliana and Nudo Sur stops to try the new roads. The game follows 13 tunnel and underpass alignments and 13 elevated routes, counting parallel carriageways separately and joining consecutive spans. In the Nudo Sur, take the right fork for the N-350 towards the port. Driving, walking and the camera follow the selected road level. The 2D view brings the active route to the foreground.
+
+The transport.js data uses the same OpenStreetMap extract and ODbL licence as city.js. The N-357 uses one bidirectional bore based on the [Ministry of Transport project description](https://cdn.transportes.gob.es/portal-web-transportes/ministerio/participacion-publica/no-normativo/carreteras/41-CA-4220/Anexo_41-CA-4220_Resolucion_DGC_Apr.Prov.PC_vi.pdf#page=3). Widths, vertical profiles, ramp lengths, signs and barriers are estimates fitted to the game terrain. Some short approaches are steeper than their real equivalents. In 3D, roadside barriers are generated from carriageway spacing, bends, slopes and junctions on the A-7, N-340, N-357 and southern N-350.
 
 ## Buildings
 
@@ -60,7 +66,7 @@ The non-playable scenery across the bay and the Strait uses [Copernicus GLO-30](
 
 Copernicus attribution for the modified surface, produced using Copernicus WorldDEM-30 © DLR e.V. 2010-2014 and © Airbus Defence and Space GmbH 2014-2018 provided under COPERNICUS by the European Union and ESA; all rights reserved.
 
-The street display shows metres above sea level and an approximate longitudinal grade over 14 m. A positive percentage means uphill in the direction the car faces. Elevation affects acceleration, body attitude and the chase camera. The model uses a single surface for bridges, underpasses and junctions. Exact road engineering profiles, cliff edges and elevations under buildings may differ from reality.
+The street display shows metres above sea level and an approximate longitudinal grade over 14 m. A positive percentage means uphill in the direction the car faces. Elevation affects acceleration, body attitude and the chase camera. Exact road engineering profiles, cliff edges and elevations under buildings may differ from reality.
 
 Palette and avenue references include [a Street View capture published by 20minutos](https://imagenes.20minutos.es/files/image_1920_1080/uploads/imagenes/2023/05/27/av-virgen-del-carmen-1.png), [another published by La Voz del Sur](https://www.lavozdelsur.es/actualidad/sociedad/tragedia-en-algeciras-muere-caer-por-hueco-ascensor_296214_102.html) and [local photography of Avenida Virgen del Carmen](https://www.horasur.com/media/horasur/images/2021/12/30/2021123021222989764.jpg). No Google image files are used by the game.
 
@@ -103,6 +109,8 @@ There is no build step to play. To regenerate city.js on Windows, install Python
 To regenerate heights.js from city.js, install numpy, Pillow, requests and scipy and run python terrain.py. This downloads 63 IGN elevation tiles once and caches them under the system temporary directory. The compressed grid is bundled with the game.
 
 Run `python urban.py` with the same PBF and raw.json after building city.js to refresh urban.js. The script checks geometries against the local roads before overwriting the supplement.
+
+Run `python transport.py` with city.js, raw.json and Shapely 2 to regenerate transport.js. The route indices, fork and approaches refer to the current snapshot. Check their joins before using a new extract.
 
 Run `python landform.py` after terrain.py to regenerate landform.js. It downloads two elevation cells, the SRTM tile and the local PNOA colour tiles once to the system temporary directory. The regular standalone build uses only the generated files.
 
