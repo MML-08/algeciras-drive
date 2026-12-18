@@ -405,17 +405,20 @@ let fronts = [],
   frontUV = [],
   frontTint = [];
 
+function frontQuad(a, b, c, d, indices, l, r, bottom, top, shade, light) {
+  const i = fronts.length / 3;
+  indices.push(i,i+1,i+2, i,i+2,i+3);
+  fronts.push(a[0],a[1],a[2], b[0],b[1],b[2], c[0],c[1],c[2], d[0],d[1],d[2]);
+  frontUV.push(l,bottom, r,bottom, r,top, l,top);
+  frontTint.push(shade,shade,shade, shade,shade,shade, light,light,light, light,light,light)
+}
+
 function front(a, b, c, d, cell, cols, rows, light, reverse = false) {
   const variant = cell >= 92 && cell <= 98 ? floor(abs(13*a[0]+23*a[1]+19*a[2]))%53 : 0;
   const u = cell * 128 + variant,
     l = reverse ? u + cols : u,
     r = reverse ? u : u + cols;
-  const indices = cell === 64 ? railFaces : solidFaces;
-  const start = fronts.length / 3;
-  for (let j = 0; j < 6; j++) indices.push(start + j);
-  fronts.push(...a, ...b, ...c, ...a, ...c, ...d);
-  frontUV.push(l, rows, r, rows, r, 0, l, rows, r, 0, l, 0);
-  for (let f of [.74, .74, 1, .74, 1, 1]) frontTint.push(light * f, light * f, light * f)
+  frontQuad(a,b,c,d,cell === 64 ? railFaces : solidFaces,l,r,rows,0,light*.74,light)
 }
 
 function flushFronts(parent) {
@@ -424,13 +427,19 @@ function flushFronts(parent) {
   g.setAttribute('position', new T.Float32BufferAttribute(fronts, 3));
   g.setAttribute('color', new T.Float32BufferAttribute(frontTint, 3));
   g.setAttribute('uv', new T.Float32BufferAttribute(frontUV, 2));
-  if (railFaces.length || plantFaces.length) {
-    g.setIndex(solidFaces.concat(railFaces,plantFaces));
-    g.addGroup(0, solidFaces.length, 0);
-    g.addGroup(solidFaces.length, railFaces.length, 1);
-    g.addGroup(solidFaces.length+railFaces.length,plantFaces.length,2);
-    parent.add(new T.Mesh(g, [facadeMaterial, rails, foliage]))
-  } else parent.add(new T.Mesh(g, facadeMaterial));
+  const IndexArray = fronts.length / 3 >= 65535 ? Uint32Array : Uint16Array;
+  const indices = new IndexArray(solidFaces.length + railFaces.length + plantFaces.length);
+  const materials = [];
+  let start = 0;
+  for (const [list, mat] of [[solidFaces,facadeMaterial],[railFaces,rails],[plantFaces,foliage]]) {
+    if (!list.length) continue;
+    indices.set(list, start);
+    g.addGroup(start, list.length, materials.length);
+    start += list.length;
+    materials.push(mat)
+  }
+  g.setIndex(new T.BufferAttribute(indices,1));
+  parent.add(new T.Mesh(g, materials.length === 1 ? materials[0] : materials));
   solidFaces.length = railFaces.length = plantFaces.length = 0;
   fronts = [];
   frontUV = [];

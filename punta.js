@@ -668,9 +668,10 @@ const puntaCarnero = (() => {
   const [tx, tz] = W(tower.u, tower.v);
   const lantern = new T.Group();
   {
-    const savedPos = pos, savedColors = colors;
+    const savedPos = pos, savedColors = colors, savedFaces = meshIndices;
     pos = [];
     colors = [];
+    meshIndices = [];
     const rnd = generator(1874);
     const n = 20, shaft = 15.75;
     const radius = y => 2.12 - .021 * y;
@@ -757,6 +758,7 @@ const puntaCarnero = (() => {
     lantern.add(body);
     pos = savedPos;
     colors = savedColors;
+    meshIndices = savedFaces;
     // Glazing and the lit optic inside.
     const glass = new T.Mesh(new T.CylinderGeometry(1.24, 1.24, 1.84, 12, 1, true), new T.MeshBasicMaterial({
       color: 0xa9c4cc,

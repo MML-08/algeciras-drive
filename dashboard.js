@@ -8,20 +8,40 @@ const dashboardMat=new T.MeshBasicMaterial({side:T.DoubleSide,vertexColors:true}
 const driverX=-.342;
 const steeringRing=new T.Group();
 cabin.add(steeringRing);
-steeringRing.position.set(driverX,.746,-.282);
+steeringRing.position.set(driverX,.738,-.267);
 steeringRing.rotation.x=-.198;
 const darkLeather=0x171a20, charcoal=0x262b30, seam=0x545c63;
-const rimMesh=new T.Mesh(new T.TorusGeometry(.194,.0184,9,54),
-  new T.MeshBasicMaterial({color:0x15191e}));
-steeringRing.add(rimMesh);
+// Leather rim with a flat bottom, thumb grips and stitched inner edge.
+const rimPoint=(a,r,z)=>[cos(a)*r,max(-.86,sin(a))*r,z];
+for (let i=0;i<72;i++) {
+  const a=PI*i/36,b=PI*(i+1)/36;
+  for (let j=0;j<10;j++) {
+    const point=(a,t)=>{
+      const radius=.019+.005*Math.exp(-((sin(a)-.23)**2)*58);
+      return rimPoint(a,.194+cos(t)*radius,sin(t)*radius)
+    };
+    const t=j*PI/5,T=t+PI/5;
+    quad(point(a,t),point(b,t),point(b,T),point(a,T),i===17 || i===18 ? 0xf3b12b : 0x22262b,
+      .73+.34*cos(t)*sin(a)+.21*sin(t))
+  }
+  quad(rimPoint(a,.181,.015),rimPoint(a+.053,.181,.015),
+    rimPoint(a+.053,.179,.015),rimPoint(a,.179,.015),0xb38b53)
+}
 for(const s of [-1,1]){
   const p=(u,v)=>[s*u,v,.012];
   quad(p(.044,-.066),p(.184,-.057),p(.184,.016),p(.027,.046),0x21252a);
   quad(p(.08,-.059),p(.185,-.053),p(.185,-.043),p(.08,-.042),0x7d848a);
-  for(let i=0;i<3;i++)box(s*(.087+i*.029),-.012,.018,.021,.022,.008,0x535e64)
+  quad(p(.014,-.056),p(.052,-.057),p(.036,-.17),p(.011,-.17),0x6a7074);
+  for(let i=0;i<3;i++){
+    const x=s*(.093+i*.028);
+    box(x,-.018,.018,.024,.026,.008,0x41494e);
+    box(x,-.006,.023,.011,.002,.001,0xb6c1bc)
+  }
 }
-box(0,.172,.003,.016,.037,.036,0xe5ac40);
 blob(0,0,.033,.091,.081,.033,0x202429,20);
+blob(0,0,.066,.034,.034,.005,0x8e969c,20);
+blob(0,0,.07,.031,.031,.005,0x0d1116,20);
+for(const s of [-1,1])tri([0,.021,.076],[s*.019,-.012,.076],[0,.001,.076],0xe8a633);
 steeringRing.add(mesh(dashboardMat));
 
 // Padded dash, instrument binnacle, stitched trim and demister vents.
@@ -49,7 +69,18 @@ for(const s of [-1,1]) {
   box(s*.81,.925,-.012,.133,.018,1.48,0x53585a);
   for(let i=0;i<21;i++)box(s*(.278+i*.019),.936,-1.021,.009,.006,.076,0x11151c)
 }
-// Centre stack with two flush vents.
+// Brushed trim, paddles, two flush vents and their centre adjusters.
+for(const s of [-1,1]) {
+  box(driverX+s*.141,.687,-.319,.032,.18,.012,0x646b70);
+  box(driverX+s*.141,.837,-.311,.018,.003,.002,0xbfc6c9);
+  if(s>0)box(driverX+s*.141,.83,-.311,.003,.018,.002,0xbfc6c9);
+  box(driverX+s*.21,.836,-.54,.005,.16,.011,0x69717a);
+  box(.103+s*.133,.782,-.495,.007,.16,.014,0x818b93);
+  box(.142+s*.097,.695,-.48,.047,.013,.018,0xaab0b1);
+}
+box(.142,.773,-.501,.393,.006,.02,0xf2ad32);
+box(.142,.665,-.495,.393,.006,.025,0x9ca5ac);
+box(.142,.671,-.489,.009,.093,.027,0x353b40);
 box(.142,.682,-.523,.393,.197,.026,0x13181c);
 for(let j=0;j<6;j++)box(.142,.681+.014*j,-.497,.382,.006,.023,0x606569);
 box(driverX,.704,-.618,.453,.284,.143,0x15191d);
@@ -108,9 +139,7 @@ mirrorGlass.position.z=.013;
 mirrorBack.add(mirrorGlass);
 let lastCluster='';
 function drawCluster(km,percent){
-  if(!cabin.visible)return;
-  cabinMap.needsUpdate=true;
-  const gear=km?speed<0?'R':'D':'N';
+  const gear=gearLabel();
   const key=km+' '+gear+' '+percent+' '+Math.round(elevation(x,z));
   if(key===lastCluster)return;
   lastCluster=key;
@@ -129,7 +158,7 @@ function drawCluster(km,percent){
     c.beginPath();c.arc(352,161,r,start,finish);c.stroke()
   };
   arc(.84*PI,2.16*PI,132,9,'#35424c');
-  if(km>0)arc(.84*PI,(.84+1.32*km/140)*PI,132,9,'#53e4c4');
+  if(km>0)arc(.84*PI,(.84+1.32*km/maxKmh)*PI,132,9,'#53e4c4');
   for(let j=0;j<=32;j++)arc((.84+j*.041)*PI,(.845+j*.041)*PI,148,j%4?5:12,j>28?'#f75c37':'#81979f');
   label(km,352,174,113);
   label('km/h',351,216,25,'#b4d7db');
@@ -139,21 +168,22 @@ function drawCluster(km,percent){
   label(Math.round(elevation(x,z))+' m',581,197,23,'#b1cecc');
   instrumentMap.needsUpdate=true
 }
-function driverCamera() {
-  const firstPerson=view===2;
+function driverCamera(onFoot=false) {
+  const firstPerson=!onFoot && view===2;
+  const outside=onFoot || view<2;
   cabin.visible=firstPerson;
   mirrorBack.visible=firstPerson && !low;
-  greenhouse.visible=view<2;
-  bonnet.visible=view>=2;
-  exterior.visible=view<2;
-  details.visible=view<2;
+  greenhouse.visible=exterior.visible=outside;
+  bonnet.visible=!outside;
+  tag.visible=outside;
+  for (const wheel of wheels) wheel.visible=outside;
   steeringRing.rotation.z=-steer*1.21;
-  if(view<2)return false;
-  const eye=firstPerson?[driverX,1.272,.235]:[0,1.126,-.839];
+  if(outside)return false;
+  const eye=firstPerson?[driverX,1.23,.39]:[0,1.126,-.839];
   camera.position.set(...eye).applyQuaternion(car.quaternion).add(car.position);
   camera.quaternion.copy(car.quaternion);
   const swing=atan2(sin(camAngle-angle),cos(camAngle-angle));
   camera.rotateY(-max(-1.39,min(1.39,swing)));
-  camera.rotateX(firstPerson?-.057:-.081);
+  camera.rotateX(firstPerson?-.125:-.081);
   return true
 }

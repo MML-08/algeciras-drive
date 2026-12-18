@@ -1296,9 +1296,8 @@ const fuerzasArmadas = (() => {
       const z = (a + b) / 2, slopeZ = ((wayZ(blasWays[0], x + 2) ?? a) - a) / 2;
       const cosine = 1 / hypot(1, slopeZ), half = (abs(a - b) * cosine - 6.8) / 2;
       let open = half > .55 && !nearCrossing(x, z, 3.6);
-      const n = open && index.get(key(x, z, 48));
       if (open)
-        for (const s of segments) {
+        for (const s of pavement.get(key(x,z))?.streets || []) {
           if (s.name === BLAS || tunnels.has(s.route) || min(s.x, s.X) > x + 8 || max(s.x, s.X) < x - 8 || min(s.z, s.Z) > z + 8 || max(s.z, s.Z) < z - 8) continue;
           const dx = s.X - s.x, dz = s.Z - s.z, t = max(0, min(1, ((x - s.x) * dx + (z - s.z) * dz) / (s.d * s.d)));
           if (hypot(x - s.x - dx * t, z - s.z - dz * t) < roadWidth(s) / 2 + 1.6) open = false

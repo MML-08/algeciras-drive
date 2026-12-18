@@ -1,30 +1,15 @@
 'use strict';
-const $ = id => document.getElementById(id),
-  T = THREE,
-  PI = Math.PI,
-  {
-    sin,
-    cos,
-    hypot,
-    atan2,
-    abs,
-    min,
-    max,
-    floor
-  } = Math;
-const [roads, buildings, areas, sea] = CITY;
-// The local street extract misspells the avenue name.
-for (const road of roads)
-  if (road[0] === 'Paseo Juan Pérez Arriate') road[0] = 'Avenida Juan Pérez Arriete';
+const T = THREE;
 const renderer = new T.WebGLRenderer({
   canvas: $('game'),
-  antialias: true,
-  powerPreference: 'low-power'
+  context: gl,
+  stencil: false
 });
 const scene = new T.Scene(),
   camera = new T.PerspectiveCamera(63, 1, .13, 78500);
 scene.background = new T.Color(0xc9ebf5);
 scene.fog = new T.FogExp2(0xb8cdd8, .0016);
+scene.matrixAutoUpdate = false;
 const material = new T.MeshBasicMaterial({
   vertexColors: true,
   side: T.DoubleSide
@@ -38,26 +23,32 @@ function col(c) {
   if (!rgb.has(c)) rgb.set(c, new T.Color(c));
   return rgb.get(c)
 }
-let pos = [],
-  colors = [];
+// Keep one copy of each corner. The two triangles of a panel share the
+// diagonal, but neighbouring panels retain their own colours and creases.
+let pos = [], colors = [], meshIndices = [];
 
 function tri(a, b, c, k, f = 1) {
-  pos.push(...a, ...b, ...c);
-  let v = col(k);
-  for (let i = 0; i < 3; i++) colors.push(v.r * f, v.g * f, v.b * f)
+  const i = pos.length / 3, v = col(k), r = v.r*f, g = v.g*f, blue = v.b*f;
+  pos.push(a[0],a[1],a[2], b[0],b[1],b[2], c[0],c[1],c[2]);
+  colors.push(r,g,blue, r,g,blue, r,g,blue);
+  meshIndices.push(i,i+1,i+2)
 }
 
-function quad(a, b, c, d, k, f) {
-  tri(a, b, c, k, f);
-  tri(a, c, d, k, f)
+function quad(a, b, c, d, k, f = 1) {
+  const i = pos.length / 3, v = col(k), r = v.r*f, g = v.g*f, blue = v.b*f;
+  pos.push(a[0],a[1],a[2], b[0],b[1],b[2], c[0],c[1],c[2], d[0],d[1],d[2]);
+  colors.push(r,g,blue, r,g,blue, r,g,blue, r,g,blue);
+  meshIndices.push(i,i+1,i+2, i,i+2,i+3)
 }
 
 function mesh(mat = material) {
-  let g = new T.BufferGeometry();
+  const g = new T.BufferGeometry();
   g.setAttribute('position', new T.Float32BufferAttribute(pos, 3));
   g.setAttribute('color', new T.Float32BufferAttribute(colors, 3));
+  g.setIndex(meshIndices);
   pos = [];
   colors = [];
+  meshIndices = [];
   return new T.Mesh(g, mat)
 }
 
@@ -122,15 +113,7 @@ function blob(x, y, z, w, h, d, c, n = 7) {
   }
 }
 
-const junctions = new Map(),
-  segments = [],
-  cells = new Map(),
-  index = new Map(),
-  cellSize = 120;
-
-function key(x, z, s = cellSize) {
-  return floor(x / s) * 10000 + floor(z / s)
-}
+const cells = new Map();
 
 function add(x, z, fn) {
   let k = key(x, z);
@@ -150,118 +133,9 @@ function add(x, z, fn) {
   })
 }
 
-const routes = [];
-for (const [id, [name, w, p]] of roads.entries()) {
-  const route = { id, name, w, length: 0, parts: [] };
-  routes.push(route);
-  for (let i = 2; i < p.length; i += 2) {
-    let [x, z, X, Z] = p.slice(i - 2, i + 2), d = hypot(X - x, Z - z);
-    if (!d) continue;
-    let s = {
-      x,
-      z,
-      X,
-      Z,
-      w,
-      d,
-      name,
-      route,
-      start: route.length
-    };
-    route.length += d;
-    route.parts.push(s);
-    segments.push(s);
-    for (let [a, b] of [
-        [x, z],
-        [X, Z]
-      ]) {
-      let k = a + ',' + b,
-        entry = junctions.get(k) || {
-          count: 0,
-          a,
-          b,
-          width: 0,
-          links: []
-        };
-      entry.links.push(s);
-      entry.count++;
-      entry.width = max(entry.width, w);
-      junctions.set(k, entry)
-    }
-    for (let j = 0; j <= d; j += 40) {
-      let k = key(x + (X - x) * j / d, z + (Z - z) * j / d, 48);
-      if (!index.has(k)) index.set(k, []);
-      index.get(k).push(s)
-    }
-
-  }
-}
-
-function nearest(x, z, all = false) {
-  let best = Infinity,
-    hit;
-
-  function scan(s) {
-    let dx = s.X - s.x,
-      dz = s.Z - s.z,
-      t = max(0, min(1, ((x - s.x) * dx + (z - s.z) * dz) / (s.d * s.d))),
-      X = s.x + t * dx,
-      Z = s.z + t * dz,
-      dist = hypot(x - X, z - Z),
-      score = dist - s.w * .42;
-    if (score < best) {
-      best = score;
-      hit = {
-        s,
-        x: X,
-        z: Z,
-        dist
-      }
-    }
-  }
-  if (all) segments.forEach(scan);
-  else {
-    let k = key(x, z, 48);
-    for (let i = -1; i <= 1; i++)
-      for (let j = -1; j <= 1; j++) index.get(k + i * 10000 + j)?.forEach(scan)
-  }
-  return hit
-}
-const walls = new Map();
-for (let [h, p, style] of buildings) {
+for (const [h, p, style] of buildings)
   add(p[0], p[1], detail => building(h, p, detail, style));
-  for (let i = 0; i < p.length; i += 2) {
-    let j = (i + 2) % p.length,
-      X = p[i],
-      Z = p[i + 1],
-      u = p[j] - X,
-      v = p[j + 1] - Z;
-    let steps = max(1, Math.ceil(hypot(u, v) / 20));
-    for (let t = 0; t <= steps; t++) {
-      let k = key(X + u * t / steps, Z + v * t / steps, 32);
-      if (!walls.has(k)) walls.set(k, []);
-      walls.get(k).push([X, Z, u, v])
-    }
-  }
-}
 
-function cameraClearance(x, z, a, d) {
-  let k = key(x, z, 32),
-    dx = -sin(a),
-    dz = cos(a);
-  for (let i = -1; i <= 1; i++)
-    for (let j = -1; j <= 1; j++) {
-      let list = walls.get(k + i * 10000 + j);
-      if (!list) continue;
-      for (let [X, Z, u, v] of list) {
-        let det = dx * v - dz * u,
-          t = ((X - x) * v - (Z - z) * u) / det,
-          l = ((X - x) * dz - (Z - z) * dx) / det;
-        if (l >= 0 && l <= 1 && t > 0 && t < d + 1) d = max(.5, t - 1)
-      }
-    }
-  return d
-}
 for (let [k, p] of areas) {
   // cristina.js plants Parque María Cristina and the Plaza Mayor court itself.
   if (p[0] === -878.7 && p[1] === -595.2 || p[0] === -703.9 && p[1] === -609.3) continue;
@@ -281,7 +155,7 @@ function cover(x, z, X, Z, type, item) {
     for (let j = floor((z - 9) / 120); j <= floor((Z + 9) / 120); j++) {
       const id = i * 10000 + j;
       if (!pavement.has(id)) pavement.set(id, {
-        streets: [], zones: [], paths: [], walks: [], markings: [], crossings: [], yields: [], shadows: []
+        streets: [], zones: [], paths: [], walks: [], markings: [], crossings: [], yields: [], shadows: [], parking: []
       });
       pavement.get(id)[type].push(item)
     }
@@ -408,8 +282,8 @@ function distantGround(shader) {
 function surfaceTexture(x, z, detail) {
   let tile = pavement.get(key(x, z));
   const promenade = x >= -600 && x <= -300 && z >= -840 && z < -120;
-  const size = tile?.streets.length || promenade ? (detail ? (low ? 512 : 960) : 192) :
-    tile?.walks.length ? (detail ? 512 : 192) : 96;
+  const size = tile?.streets.length || promenade ? (lite ? 320 : detail ? (low ? 512 : 960) : 192) :
+    tile?.walks.length ? (detail ? (lite ? 256 : 512) : 192) : 96;
   const canvas = document.createElement('canvas');
   canvas.width = canvas.height = size + 4;
   const c = canvas.getContext('2d', {
@@ -440,206 +314,267 @@ function surfaceTexture(x, z, detail) {
   }
   if(detail) shadeWalls(c,tile);
   paintTreeWells(c,detail);
-  paintParkedShadows(c, x, z);
+  if (tile?.parking.length) paintParkedShadows(c, tile.parking);
   const tex = new T.CanvasTexture(canvas);
   tex.colorSpace = T.SRGBColorSpace;
   tex.flipY = false;
   tex.repeat.setScalar(size / (size + 4));
   tex.offset.setScalar(2 / (size + 4));
-  tex.anisotropy = low ? 2 : 8;
-  if (detail) tex.minFilter = T.LinearFilter;
+  tex.anisotropy = lite ? 1 : low ? 2 : 8;
+  if (detail) {
+    tex.minFilter = T.LinearFilter;
+    tex.generateMipmaps = false
+  }
   return tex
 }
 
-function ground(x, z, detail) {
-  const g = new T.PlaneGeometry(120, 120, 20, 20);
-  g.rotateX(-PI / 2);
-  g.translate(x + 60, 0, z + 60);
-  const attr = g.attributes.position;
-  for (let i = 0; i < attr.count; i++) attr.setY(i, elevation(attr.getX(i), attr.getZ(i)));
-  // PlaneGeometry has V=1 on the north edge. Canvas row zero is north.
-  const uv = g.attributes.uv;
-  for (let i = 0; i < uv.count; i++) uv.setY(i, 1 - uv.getY(i));
-  // Shade slopes from the same world-space samples on both sides of each seam.
-  const shades = [];
-  for (let i = 0; i < attr.count; i++) {
-    const X = attr.getX(i),
-      Z = attr.getZ(i);
+// The grid, diagonals and texture coordinates are identical for every
+// patch. Only height, absolute position and slope shading vary.
+const patchGrid = new T.PlaneGeometry(120,120,20,20);
+patchGrid.deleteAttribute('normal');
+for (let i=0; i<441; i++) patchGrid.attributes.uv.setY(i,floor(i/21)/20);
+function patchGeometry(x,z) {
+  const g = patchGrid.clone();
+  const attr = g.attributes.position, shades = new Float32Array(441*3);
+  for (let i=0; i<441; i++) {
+    const X = x + (i%21)*6, Z = z + floor(i/21)*6;
+    attr.setXYZ(i, X, elevation(X,Z), Z);
     const shade = max(.65, min(1.13, .97 + .024 * (elevation(X + 6, Z + 6) - elevation(X - 6, Z - 6))));
-    shades.push(shade, shade, shade)
+    shades[i*3] = shades[i*3+1] = shades[i*3+2] = shade
   }
-  g.setAttribute('color', new T.Float32BufferAttribute(shades, 3));
+  g.setAttribute('color', new T.BufferAttribute(shades, 3));
+  return cutQuay(g,x,z)
+}
+
+function ground(x, z, detail, geometry) {
   const m = new T.MeshBasicMaterial({
     map: surfaceTexture(x, z, detail),
     fog: false,
     vertexColors: true
   });
-  m.onBeforeCompile = detail ? roadShader : distantGround;
+  m.onBeforeCompile = detail && !lite ? roadShader : distantGround;
   lightMaterial(m,"ground");
-  return new T.Mesh(cutQuay(g,x,z), m)
+  return new T.Mesh(geometry || patchGeometry(x,z), m)
 }
 
-// Coarse outer ring with six-metre samples along the shared inner edge.
-// Its vertices are updated only on crossing a 120 m cell boundary.
+// The topology of the outer ring changes only with drawing distance. Share
+// vertices and move the samples when crossing a grid boundary. The inner
+// seam has the same six metre spacing and diagonal as the driving surface.
 let hills;
-
-function refreshHills(x, z, r) {
-  const cx = floor(x / 120) * 120 + 60,
-    cz = floor(z / 120) * 120 + 60;
-  const inner = 120 * r + 60,
-    outer = low ? 684 : 1020;
-  const vertices = [];
-  setPanorama(cx,cz,outer);
-
-  function point(a, b) {
-    const X = cx + a,
-      Z = cz + b;
-    return [X, elevation(X, Z), Z]
-  }
-
-  function face(a, b, c) {
-    vertices.push(...a, ...b, ...c);
-
-  }
-  for (let i = -outer; i < outer; i += 24)
-    for (let j = -outer; j < outer; j += 24) {
-      if (abs(i + 12) < inner && abs(j + 12) < inner) continue;
-      const a = point(i, j),
-        b = point(i + 24, j),
-        c = point(i + 24, j + 24),
-        d = point(i, j + 24);
-      if (max(abs(i + 12), abs(j + 12)) === inner + 12) {
-        const center = point(i + 12, j + 12);
-        for (const [u, v] of [
-            [a, b],
-            [b, c],
-            [c, d],
-            [d, a]
-          ]) {
-          let last = u;
-          const split = max(abs((u[0] + v[0]) / 2 - cx), abs((u[2] + v[2]) / 2 - cz)) === inner ? 4 : 1;
-          for (let l = 1; l <= split; l++) {
-            const next = l === split ? v : point(u[0] - cx + (v[0] - u[0]) * l / 4, u[2] - cz + (v[2] - u[
-              2]) * l / 4);
-            face(last, next, center);
-            last = next
-          }
-        }
-      } else {
-        face(a, b, d);
-        face(b, c, d)
-      }
+function hillGrid(inner,outer) {
+  const offsets = [], indices = [], vertices = new Map();
+  function point(x,z,drop=0) {
+    const id = (x+outer)*10000 + z+outer + drop*1000000;
+    let index = vertices.get(id);
+    if (index === undefined) {
+      index = offsets.length/3;
+      offsets.push(x,drop,z);
+      vertices.set(id,index)
     }
-  // A short skirt hides differences between the precise grid and the much
-  // coarser triangle mesh on distant slopes when looking down from a hill.
+    return index
+  }
+  for (let x=-outer; x<outer; x+=24) for (let z=-outer; z<outer; z+=24) {
+    const edge = max(abs(x+12),abs(z+12));
+    if (edge < inner) continue;
+    const a=point(x,z), b=point(x+24,z), c=point(x+24,z+24), d=point(x,z+24);
+    if (edge !== inner+12) {
+      indices.push(a,b,d,b,c,d);
+      continue
+    }
+    const mid=point(x+12,z+12), corners=[a,b,c,d];
+    for (let i=0; i<4; i++) {
+      const u=corners[i], v=corners[(i+1)%4];
+      const X=offsets[3*u], Z=offsets[3*u+2];
+      const dx=offsets[3*v]-X, dz=offsets[3*v+2]-Z;
+      let prev=u;
+      if (max(abs(X+dx/2),abs(Z+dz/2)) === inner) {
+        for (let n=1; n<4; n++) {
+          const next=point(X+dx*n/4,Z+dz*n/4);
+          indices.push(prev,next,mid);
+          prev=next
+        }
+      }
+      indices.push(prev,v,mid)
+    }
+  }
+  function skirt(x,z,X,Z) {
+    const a=point(x,z), b=point(X,Z), c=point(x,z,-125), d=point(X,Z,-125);
+    indices.push(a,b,c,b,c,d)
+  }
   for (const sign of [-1,1]) for (let i=-outer; i<outer; i+=24) {
-    for (const [a,b] of [
-      [point(i,outer*sign),point(i+24,outer*sign)],
-      [point(outer*sign,i),point(outer*sign,i+24)]
-    ]) {
-      if (a[1]<=0 && b[1]<=0) continue;
-      const c=[a[0],a[1]-125,a[2]],d=[b[0],b[1]-125,b[2]];
-      face(a,b,c);
-      face(b,c,d)
-    }
+    skirt(i,outer*sign,i+24,outer*sign);
+    skirt(outer*sign,i,outer*sign,i+24)
   }
-  if (hills) {
-    hills.geometry.dispose();
-    scene.remove(hills)
-  }
-  const g = new T.BufferGeometry();
-  g.setAttribute('position', new T.Float32BufferAttribute(vertices, 3));
-  hills = new T.Mesh(g, hillMaterial);
-  scene.add(hills)
+  const g=new T.BufferGeometry();
+  g.setIndex(indices);
+  g.setAttribute('position',new T.BufferAttribute(new Float32Array(offsets.length),3).setUsage(T.DynamicDrawUsage));
+  g.userData={offsets:new Int16Array(offsets), outer};
+  return g
 }
 
-// Keep both levels of detail cached. Stream changed cells over several frames.
+function refreshHills(x,z,r) {
+  const cx=floor(x/120)*120+60, cz=floor(z/120)*120+60;
+  const outer=lite ? 492 : low ? 684 : 1020;
+  setPanorama(cx,cz,outer);
+  if (!hills || hills.geometry.userData.outer !== outer) {
+    if (hills) {
+      hills.geometry.dispose();
+      scene.remove(hills)
+    }
+    hills=new T.Mesh(hillGrid(120*r+60,outer),hillMaterial);
+    hills.frustumCulled=false;
+    hills.renderOrder=2;
+    scene.add(hills)
+  }
+  const g=hills.geometry, p=g.attributes.position, offsets=g.userData.offsets;
+  for (let i=0; i<offsets.length; i+=3) {
+    const X=cx+offsets[i], Z=cz+offsets[i+2];
+    p.array[i]=X;
+    p.array[i+1]=elevation(X,Z)+offsets[i+1];
+    p.array[i+2]=Z
+  }
+  p.needsUpdate=true
+}
+
+// A cell can survive a reversal or a graphics change. Include the quality
+// of the distant meshes too, as vegetation and district models depend on it.
 const chunks = new Map();
-let lastChunk, low = false,
-  queue = [];
-
+let lastChunk = null, queue = [], chunkBytes = 0;
+const activeCells = new Map();
 function chunkKey(id, detail) {
-  return id * 3 + (detail ? (low ? 2 : 1) : 0)
+  return id * 6 + (lite ? 4 : low ? 2 : 0) + Number(detail)
 }
 
-function refresh(x, z) {
-  let k = key(x, z),
-    instant = lastChunk == null || abs(k - lastChunk) > 10001;
-  if (lastChunk !== k) {
-    lastChunk = k;
-    queue = [];
-    for (let m of chunks.values()) m.visible = false;
-    let r = low ? 2 : 3;
-    refreshHills(x, z, r);
-    for (let i = -r; i <= r; i++)
-      for (let j = -r; j <= r; j++) {
-        let id = k + i * 10000 + j;
-        let distance = max(abs(i), abs(j)),
-          detail = distance <= 1,
-          cacheKey = chunkKey(id, detail);
-        let m = chunks.get(cacheKey);
-        if (m) m.visible = true;
-        else {
-          let old = chunks.get(chunkKey(id, !detail));
-          if (old) old.visible = true;
-          queue.push({
-            id,
-            gx: (floor(x / 120) + i) * 120,
-            gz: (floor(z / 120) + j) * 120,
-            detail,
-            cacheKey,
-            distance,
-            old
-          })
-        }
-      }
-    queue.sort((a, b) => a.distance - b.distance)
+function staticBounds(m) {
+  // All cell vertices are already in world space. A box is much tighter
+  // than the default sphere for flat streets and long rows of buildings.
+  const g=m.geometry, p=g.attributes.position.array;
+  let x=Infinity,y=Infinity,z=Infinity,X=-Infinity,Y=-Infinity,Z=-Infinity;
+  for (let i=0; i<p.length; i+=3) {
+    x=min(x,p[i]); y=min(y,p[i+1]); z=min(z,p[i+2]);
+    X=max(X,p[i]); Y=max(Y,p[i+1]); Z=max(Z,p[i+2])
   }
-  let deadline = performance.now() + 2;
-  while (queue.length) {
-    let {
-      id,
-      gx,
-      gz,
-      detail,
-      cacheKey,
-      old
-    } = queue.shift();
-    if (old) old.visible = false;
-    for (let [i, fn] of(cells.get(id) || []).entries()) {
-      seed = id * 179 + i * 2171;
-      fn(detail)
-    }
-    countryside(gx, gz, detail);
-    let m = mesh();
-    m.add(ground(gx, gz, detail));
-    flushFronts(m);
-    parkCell(m,id);
-    chunks.set(cacheKey, m);
-    scene.add(m);
-    if (!instant && performance.now() > deadline) break
-  }
-  if (chunks.size > 68)
-    for (let [id, m] of chunks)
-      if (!m.visible) {
-        scene.remove(m);
-        m.geometry.dispose();
-        const patch = m.children[0];
-        patch.geometry.dispose();
-        patch.material.map.dispose();
-        patch.material.dispose();
-        for (const child of m.children.slice(1)) {
-          if (child.isInstancedMesh) child.dispose();
-          else child.geometry.dispose()
-        }
-        chunks.delete(id)
-      }
+  g.boundingBox=new T.Box3(new T.Vector3(x,y,z),new T.Vector3(X,Y,Z));
+  g.boundingSphere=g.boundingBox.getBoundingSphere(new T.Sphere());
+  m.frustumCulled=m.matrixAutoUpdate=false
 }
+
+function buildCell(job) {
+  const {id,gx,gz,detail,cacheKey,old,patch}=job;
+  const work=cells.get(id);
+  if (work) for (let i=0; i<work.length; i++) {
+    seed=id*179+i*2171;
+    work[i](detail)
+  }
+  countryside(gx,gz,detail);
+  const cell=new T.Object3D();
+  cell.matrixAutoUpdate=false;
+  cell.add(ground(gx,gz,detail,patch?.geometry));
+  if (pos.length) cell.add(mesh());
+  flushFronts(cell);
+  if (patch) scene.remove(patch);
+  if (old) old.visible=false;
+  const image=cell.children[0].material.map.image;
+  let bytes=image.width*image.height*8; // canvas and GPU texture
+  for (const m of cell.children) {
+    staticBounds(m);
+    for (const a of Object.values(m.geometry.attributes)) bytes+=a.array.byteLength*2;
+    if (m.geometry.index) bytes+=m.geometry.index.array.byteLength*2
+  }
+  cell.userData.bytes=bytes;
+  chunkBytes+=bytes;
+  chunks.set(cacheKey,cell);
+  activeCells.set(id,cell);
+  scene.add(cell)
+}
+
+function evictCells(all=false) {
+  const limit=all ? 0 : lite ? 15 : low ? 36 : 68;
+  const budget=(lite ? 28 : low ? 96 : 224)*1024*1024;
+  if (chunks.size<=limit && chunkBytes<=budget) return;
+  for (const [k,cell] of chunks) {
+    if (cell.visible && !all) continue;
+    scene.remove(cell);
+    for (const m of cell.children) m.geometry.dispose();
+    const material=cell.children[0].material;
+    material.map.dispose();
+    material.dispose();
+    chunks.delete(k);
+    chunkBytes-=cell.userData.bytes;
+    if (chunks.size<=limit && chunkBytes<=budget) break
+  }
+}
+
+function clearQueue() {
+  for (const {patch} of queue) if (patch) {
+    scene.remove(patch);
+    patch.geometry.dispose()
+  }
+  queue=[]
+}
+
+function refresh(x,z) {
+  const k=key(x,z);
+  if (lastChunk!==k) {
+    lastChunk=k;
+    clearQueue();
+    const previous=new Map(activeCells);
+    for (const cell of previous.values()) cell.visible=false;
+    activeCells.clear();
+    const r=lite ? 1 : low ? 2 : 3;
+    refreshHills(x,z,r);
+    for (let i=-r; i<=r; i++) for (let j=-r; j<=r; j++) {
+      const id=k+i*10000+j;
+      const gx=(floor(x/120)+i)*120, gz=(floor(z/120)+j)*120;
+      const detail=max(abs(i),abs(j))<=(lite ? 0 : 1);
+      const cacheKey=chunkKey(id,detail), exact=chunks.get(cacheKey);
+      const old=exact || previous.get(id) || chunks.get(chunkKey(id,!detail));
+      if (old) {
+        old.visible=true;
+        activeCells.set(id,old)
+      }
+      if (exact) {
+        chunks.delete(cacheKey);
+        chunks.set(cacheKey,exact);
+        continue
+      }
+      const dx=max(0,abs(gx+60-x)-60), dz=max(0,abs(gz+60-z)-60);
+      let patch;
+      // Preserve the driving surface during a long jump. The permanent
+      // material takes ownership of this same geometry as each tile lands.
+      if (!old) {
+        patch=new T.Mesh(patchGeometry(gx,gz),hillMaterial);
+        scene.add(patch)
+      }
+      queue.push({id,gx,gz,detail,cacheKey,old,patch,distance:dx*dx+dz*dz})
+    }
+    queue.sort((a,b)=>a.distance-b.distance);
+    // Signs are separate transparent decals. Never draw them farther
+    // away than the neighbourhood containing their supporting building.
+    for (const {label,cell} of waterfrontSigns) {
+      const di=Math.round((cell-k)/10000);
+      label.visible=abs(di)<=r && abs(cell-k-di*10000)<=r
+    }
+    collectCars(k,r)
+  }
+  const deadline=performance.now()+(lite ? 1.5 : 2.5);
+  while (queue.length) {
+    if (queue[0].distance>35*35 && performance.now()>=deadline) break;
+    const job=queue.shift();
+    buildCell(job);
+    // An initial shadow or reflection taken before the near ring finished
+    // must not stay stale while the player stands still.
+    if (job.distance<=120*120 && (!queue.length || queue[0].distance>120*120))
+      lastSunX=Infinity
+  }
+  evictCells()
+}
+
 // Distant scenery stays on the horizon as the player travels.
 const sky = new T.Mesh(new T.SphereGeometry(2900, 36, 22), new T.ShaderMaterial({
   side: T.BackSide,
   depthWrite: false,
-  vertexShader: 'varying vec3 v;void main(){v=position;gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.);}',
+  vertexShader: 'varying vec3 v;void main(){v=position;gl_Position=(projectionMatrix*modelViewMatrix*vec4(position,1.)).xyww;}',
   uniforms:{photo:{value:surfaces.skyMap}},
   fragmentShader:`
     varying vec3 v;
@@ -651,7 +586,8 @@ const sky = new T.Mesh(new T.SphereGeometry(2900, 36, 22), new T.ShaderMaterial(
       gl_FragColor=vec4(mix(vec3(.85,.89,.92),sky,smoothstep(-.02,.16,ray.y)),1.);
     }`
 }));
-sky.renderOrder = -5;
+// Shade the sky only where no opaque surface has written depth.
+sky.renderOrder = 6;
 scene.add(sky);
 // Local monuments. The footprints are in the same metre grid as the roads.
 function cylinder(x, z, y, r, h, c, n = 24) {

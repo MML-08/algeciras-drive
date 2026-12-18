@@ -1,35 +1,7 @@
 'use strict';
-let plate = document.createElement('canvas');
-plate.width = 256;
-plate.height = 60;
-let ink = plate.getContext('2d');
-ink.fillStyle = 'white';
-ink.fillRect(0, 0, 256, 60);
-ink.fillStyle = '#1750bc';
-ink.fillRect(0, 0, 24, 60);
-ink.fillStyle = 'white';
-ink.font = 'bold 20px Arial';
-ink.fillText('E', 5, 46);
-ink.fillStyle = '#111';
-ink.font = 'bold 43px Arial';
-ink.fillText('1120 ALG', 38, 46);
-let tag = new T.Mesh(new T.PlaneGeometry(.54, .127), new T.MeshBasicMaterial({
-  map: new T.CanvasTexture(plate)
-}));
-tag.position.set(0, .504, 2.238);
-car.add(tag);
-let lights = new T.Mesh(new T.BoxGeometry(.83, .038, .045), new T.MeshBasicMaterial({
-  color: 0xff2000
-}));
-lights.position.set(0, .868, 2.229);
-lights.visible = false;
-car.add(lights);
 let x, z, angle, camAngle, speed, steer, near, mode = '',
-  quality = 0,
   view = 0,
-  keys = {},
-  sound = false,
-  audio, osc, gain;
+  keys = {};
 
 let overview = null;
 
@@ -40,6 +12,7 @@ function spawn(X = -660, Z = -1050, a, look) {
   let s = near.s;
   angle = camAngle = a ?? atan2(s.X - s.x, s.z - s.Z);
   speed = steer = 0;
+  resetEngine();
   if (X === -660) x += 1.95;
   if (X === -660 && cos(angle) < 0) angle = camAngle = angle + PI;
   let clear = freeSpot(x, z, angle);
@@ -51,7 +24,11 @@ function spawn(X = -660, Z = -1050, a, look) {
     z = clear.z;
     near = nearest(x, z)
   }
-  lastChunk = null;
+  if (!flat) lastChunk = null;
+  if (walker) {
+    walker=null;
+    updateControls()
+  }
   overview = look ?? null;
   if (overview !== null) camAngle = overview;
   closeMenu()
@@ -66,30 +43,49 @@ function reset() {
 let moved = 0;
 let drag = null,
   orbit = 0;
-// Fly with the same camera and streaming queue, keeping the driving pose intact.
+// The atlas and minimap follow whichever mode is active, including when
+// the flight controls are suspended behind the atlas.
 let flight = null;
+function playerPosition() { return flight ? camera.position : walker || {x,z} }
+function playerHeading() { return flight ? -flight.yaw : walker?.yaw ?? angle }
+function playing() { return !mode || mode==='flight' }
+
 function toggleFlight() {
-  const leaving = mode === 'flight';
-  closeMenu();
-  document.body.classList.toggle('flying', !leaving);
-  $('flightHelp').hidden = leaving;
-  car.visible = leaving;
-  lastPose = '';
-  if (leaving) {
+  if (flat) return;
+  if (flight) {
+    const p=camera.position, yaw=-flight.yaw;
+    const spot=freeSpot(p.x,p.z,yaw);
+    if (!spot) {
+      teleportNotice('No hay sitio para el coche · Vuela a tierra o pulsa M');
+      return
+    }
+    const adjusted=hypot(spot.x-p.x,spot.z-p.z);
     flight = null;
-    render();
-    hud();
+    walker = null;
+    document.body.classList.remove('flying','hideFlightHUD');
+    $('flightHelp').hidden=true;
+    car.visible=true;
+    angle=yaw;
+    updateControls();
+    teleport(spot);
+    if (adjusted>1) teleportNotice('Coche en zona libre a '+Math.round(adjusted)+' m');
     return
   }
+  closeMenu();
+  document.body.classList.add('flying');
+  $('flightHelp').hidden=false;
+  car.visible=false;
   speed = steer = 0;
-  lights.visible = false;
-  lampStrength.value = 0;
+  resetEngine();
+  setBrake(false);
+  if (driver) driver.visible=false;
   const rotation = new T.Euler().setFromQuaternion(camera.quaternion, 'YXZ');
   flight = {yaw: rotation.y, pitch: rotation.x, pointerY: 0};
-  mode = 'flight'
+  mode = 'flight';
+  updateControls()
 }
 
-function fly(dt) {
+function fly(dt,now,force) {
   const p = camera.position, f = flight;
   const axis = (plus, minus) => Number(!!keys[plus]) - Number(!!keys[minus]);
   f.yaw += axis('arrowleft','arrowright') * dt * 1.6;
@@ -100,60 +96,116 @@ function fly(dt) {
   p.z -= step * (side*sin(f.yaw) + forward*cos(f.yaw));
   const groundHeight = elevation(p.x,p.z);
   p.y = max(.4, groundHeight + .4, p.y + step*up);
-  const pose = [p.x,p.y,p.z,f.yaw,f.pitch,innerWidth,innerHeight].join(',');
-  if (pose === lastPose && !queue.length && lastChunk !== null) return;
-  lastPose = pose;
   camera.rotation.set(f.pitch,f.yaw,0,'YXZ');
   refresh(p.x,p.z);
-  nearbyCars(p.x,p.z);
   sky.position.copy(p);
   updateLight(p.x,p.z,groundHeight);
+  districtReflect.value = false;
   // The driving shader normally paints a contact shadow beneath the car.
   sunUniforms.carOrigin.value.set(50000,0,50000);
   car.visible = false;
   updateBay(p.x,p.z,-f.yaw);
   renderer.render(scene,camera);
-  $('flightPosition').textContent = 'X ' + p.x.toFixed(1) + ' · Z ' + p.z.toFixed(1) +
-    ' · Altura ' + (p.y-groundHeight).toFixed(1) + ' m'
+  if (!$('flightHelp').hidden && (force || now-hudTime>65 || !Object.keys(keys).length)) {
+    setText('flightPosition','X ' + p.x.toFixed(1) + ' · Z ' + p.z.toFixed(1) +
+      ' · Altura ' + (p.y-groundHeight).toFixed(1) + ' m');
+    updateMini(p.x,p.z,-f.yaw);
+    hudTime=now
+  }
 }
 
-$('game').onpointerdown = e => {
-  drag = e.clientX;
-  if (flight) flight.pointerY = e.clientY;
-  $('game').setPointerCapture(e.pointerId)
-};
-$('game').onpointermove = e => {
-  if (drag !== null) {
-    if (flight) {
-      flight.yaw -= (e.clientX - drag) * .004;
-      flight.pitch -= (e.clientY - flight.pointerY) * .004;
-      flight.pointerY = e.clientY
-    } else orbit += (e.clientX - drag) * .008;
-    drag = e.clientX
+// A click opts into continuous mouse look. Keep ordinary dragging for
+// touchscreens, embedded pages and browsers which decline pointer lock.
+let clickOrigin=null;
+function lookAround(dx,dy) {
+  if (flight || walker) {
+    const p=flight || walker, limit=flight ? 1.555 : 1.35;
+    p.yaw+=dx*(flight ? -.004 : .005);
+    p.pitch=max(-limit,min(limit,p.pitch-dy*.004))
+  } else {
+    overview=null;
+    orbit+=dx*.008
   }
-};
-$('game').onlostpointercapture = () => {
-  drag = null;
-  orbit = 0
-};
+  invalidate()
+}
 
-function drive(dt) {
-  let gas = keys.w || keys.arrowup,
-    brake = keys.s || keys.arrowdown,
-    hand = keys[' '];
+function releaseMouse() {
+  clickOrigin=drag=null;
+  orbit=0;
+  if (document.pointerLockElement) document.exitPointerLock()
+}
+
+document.addEventListener('mousemove',e=>{
+  if (document.pointerLockElement && playing()) lookAround(e.movementX,e.movementY)
+});
+document.addEventListener('pointerlockchange',()=>{
+  clickOrigin=drag=null;
+  if (document.pointerLockElement) {
+    if (!playing() || document.hidden) return releaseMouse();
+    teleportNotice('Mouse captured · Esc to release')
+  } else {
+    orbit=0;
+    invalidate()
+  }
+});
+document.addEventListener('pointerlockerror',()=>teleportNotice('Mouse capture unavailable · Drag to look'));
+for (const canvas of [$('game'),$('flat')]) {
+  canvas.onpointerdown = e => {
+    if (!playing() || e.button!==0) return;
+    if (document.pointerLockElement) {
+      orbit=0;
+      invalidate();
+      return
+    }
+    clickOrigin=e.pointerType==='mouse' ? e : null;
+    drag = e.clientX;
+    if (flight || walker) (flight || walker).pointerY = e.clientY;
+    canvas.setPointerCapture(e.pointerId)
+  };
+  canvas.onpointermove = e => {
+    if (drag===null || document.pointerLockElement) return;
+    if (clickOrigin && hypot(e.clientX-clickOrigin.clientX,e.clientY-clickOrigin.clientY)>4) clickOrigin=null;
+    const p=flight || walker;
+    lookAround(e.clientX-drag,p ? e.clientY-p.pointerY : 0);
+    if (p) p.pointerY=e.clientY;
+    drag=e.clientX
+  };
+  canvas.onpointerup = async e => {
+    if (clickOrigin?.pointerId!==e.pointerId || drag===null || !canvas.requestPointerLock) return;
+    clickOrigin=null;
+    try { await canvas.requestPointerLock() }
+    catch { /* pointerlockerror provides the fallback hint */ }
+  };
+  canvas.onlostpointercapture = () => {
+    clickOrigin=drag=null;
+    if (document.pointerLockElement) return;
+    orbit = 0;
+    invalidate()
+  }
+}
+
+let braking=false, turningCamera=false;
+function setBrake(on) {
+  braking=on;
+  if (ready3D) lampStrength.value=on ? 1 : 0
+}
+
+function drive(dt, updateRoad=true) {
+  const brake=keys.s || keys.arrowdown, hand=keys[' '];
+  const turbo=keys.shift && !brake && !hand && speed>=0;
+  const gas=keys.w || keys.arrowup || turbo;
   let input = Number(!!(keys.d || keys.arrowright)) - Number(!!(keys.a || keys.arrowleft));
-  steer += (input - steer) * min(1, dt * 9);
-  const grade = slope(x, z, angle);
-  const gravity = 9.81 * grade / Math.sqrt(1 + grade * grade);
-  if (abs(speed) > .12 || gas || brake) speed -= gravity * dt;
-  if (gas) speed += (speed < 0 ? 15 : 7.8) * dt;
-  if (brake) speed -= (speed > 0 ? 16 : 4.5) * dt;
-  speed = Math.sign(speed) * max(0, abs(speed) - (hand ? 21 : 1.16 + .005 * speed * speed) * dt);
-  speed = min(35, max(-9, speed));
-  lights.visible = !!(hand || brake);
-  lampStrength.value = lights.visible ? 1 : 0;
-  angle += steer * Math.sign(speed) * min(abs(speed) * .245, 2.1 / (1 + abs(speed) * .035)) * (hand ? 1.5 :
-    1) * dt;
+  const response=input ? 16/(1+abs(speed)*.013) : 19;
+  steer += (input-steer)*min(1,dt*response);
+  if (abs(input-steer)<.001) steer=input;
+  const grade=slope(x,z,angle);
+  powertrain(dt,grade,gas,brake,hand,turbo);
+  setBrake(!!(hand || brake));
+  // Fast turn-in for city corners. Taper the maximum steering angle gently
+  // through the cruising gears, then limit lateral acceleration at top speed.
+  const v=abs(speed);
+  const yawRate=min(v*.28,2.45/(1+.032*v),45/max(1,v));
+  angle+=steer*Math.sign(speed)*yawRate*(hand ? 1.42 : 1)*dt;
   if (speed !== 0) {
     const advance = speed * dt / Math.sqrt(1 + grade * grade);
     const X = x + sin(angle) * advance,
@@ -168,35 +220,46 @@ function drive(dt) {
       }
       x = result.x;
       z = result.z;
-      near = nearest(x, z)
+      if (updateRoad) near = nearest(x, z)
     }
   }
   if (gas || brake || input || keys.q || keys.e || drag !== null) overview = null;
   let target = overview ?? (angle + orbit + ((keys.e ? 1 : 0) - (keys.q ? 1 : 0)) * 1.28);
-  camAngle += atan2(sin(target - camAngle), cos(target - camAngle)) * min(1, dt * 8);
-  for(const wheel of wheels){
-    wheel.rotation.order='YXZ';
-    wheel.rotation.x-=speed*dt/.36;
-    if(wheel.position.z<0)wheel.rotation.y=-steer*.38
+  const diff=atan2(sin(target - camAngle),cos(target - camAngle));
+  turningCamera=abs(diff)>.00008;
+  camAngle=turningCamera ? camAngle+diff*min(1,dt*(input ? 12 : 9)) : target;
+  if (!flat) for(const wheel of wheels){
+    wheel.userData.spin.rotation.x-=speed*dt/.36;
+    if(wheel.position.z<0)wheel.rotation.y=-steer*min(.455,yawRate*2.7/max(1,v))
   }
   moved += abs(speed) * dt;
-  if (moved > 12) $('keys').style.opacity = 0
+
 }
 
 function render() {
-  refresh(x, z);
-  nearbyCars(x,z);
-  const altitude = elevation(x, z);
-  scene.fog.color.setHex(altitude>95 ? 0x929f9d : 0xb8cdd8);
+  if (flat) return drawFlat();
+  const px=walker?.x ?? x, pz=walker?.z ?? z;
+  refresh(px,pz);
+  const altitude = elevation(x, z), groundHeight = walker ? elevation(px,pz) : altitude;
+  scene.fog.color.setHex(groundHeight>95 ? 0x929f9d : 0xb8cdd8);
   const pitch = Math.atan(slope(x, z, angle, 2));
   const bank = Math.atan(slope(x, z, angle + PI / 2, 2.4));
+  reversing.value=speed<-.1 ? 1 : 0;
   car.position.set(x, altitude + .04, z);
-  car.rotation.set(pitch, -angle, bank, 'YXZ');
-  if (!driverCamera()) chaseCamera(altitude);
+  const lean=min(1,abs(speed)/12);
+  car.rotation.set(pitch-lean*deceleration*.00065, -angle, bank-lean*steer*.015, 'YXZ');
+  if (driver) driver.visible=false;
+  if (walker) {
+    driverCamera(true);
+    walkCamera()
+  } else if (!driverCamera()) chaseCamera(altitude);
+  exhaustFlames.visible=!walker && view<2 && flameTime>0;
+  exhaustFlames.material.uniforms.burst.value.set(flameTime,flameStrength);
   sky.position.copy(camera.position);
-  updateLight(x,z,altitude);
-  updateBay();
-  reflectSurroundings();
+  updateLight(px,pz,groundHeight);
+  updateBay(px,pz,walker?.yaw ?? camAngle);
+  if (!walker || (x-px)**2+(z-pz)**2<120**2) reflectSurroundings();
+  else resetProbe();
   renderer.render(scene, camera)
 }
 
@@ -215,36 +278,13 @@ function chaseCamera(altitude) {
     camAngle, 0)
 }
 
-function resize() {
-  let scale = min(devicePixelRatio, 1.35, (low ? 960 : 1720) / innerWidth);
-  renderer.setSize(innerWidth * scale, innerHeight * scale, false);
-  camera.aspect = innerWidth / innerHeight;
-  camera.updateProjectionMatrix()
-}
-window.onresize = resize;
-resize();
-const mapCanvas = document.createElement('canvas');
-mapCanvas.width = 3600;
-mapCanvas.height = 4000;
-const mapCtx = mapCanvas.getContext('2d');
-
-function path(p) {
-  mapCtx.beginPath();
-  mapCtx.moveTo(p[0], p[1]);
-  for (let i = 2; i < p.length; i += 2) mapCtx.lineTo(p[i], p[i + 1])
-}
-
-function drawMap() {
-  let c = mapCtx;
-  c.setTransform(.25, 0, 0, .25, 2700, 1650);
-  c.fillStyle = '#203447';
-  c.fillRect(-10800, -6600, 14400, 16000);
-  for (let [k, p] of areas) {
-    path(p);
-    c.fillStyle = k === 'beach' ? '#9b916c' : '#2c5a51';
-    c.fill()
-  }
-  // Shaded contours also give the minimap context away from roads.
+// Keep a small, sharp local chart instead of a 3600 x 4000 backing
+// canvas. The full map draws vector roads at the current zoom level.
+const mapCanvas=document.createElement('canvas');
+mapCanvas.width=mapCanvas.height=768;
+let mapX=Infinity,mapZ=Infinity,contours;
+function getContours() {
+  if (contours) return contours;
   const relief = document.createElement('canvas');
   relief.width = 1090;
   relief.height = 1260;
@@ -263,28 +303,44 @@ function drawMap() {
       image.data[k + 3] = min(230, h * 1.35) + (h % 25 < 2 ? 32 : 0)
     }
   ctx.putImageData(image, 0, 0);
-  c.save();
-  path(perimeter);
-  c.clip();
-  c.drawImage(relief, -10560, -5640, 13080, 15120);
-  c.restore();
-  path(sea);
-  c.fillStyle = '#126581';
-  c.fill();
-  c.strokeStyle = '#3890a6';
-  c.lineWidth = 4;
-  c.stroke();
-  c.lineCap = c.lineJoin = 'round';
-  for (let major of [false, true])
-    for (let [n, w, p] of roads)
-      if ((w >= 9) === major) {
-        path(p);
-        c.lineWidth = major ? 10 : 5;
-        c.strokeStyle = major ? '#dce4e5' : '#8294a4';
-        c.stroke()
-      }
+  contours=relief;
+  return relief
 }
-drawMap();
+function drawMap(c,X,Z,radius,big) {
+  c.fillStyle='#203447';
+  c.fillRect(X-radius,Z-radius,2*radius,2*radius);
+  for (const [k,p] of landPaths) {
+    c.fillStyle=k==='beach' ? '#9b916c' : '#2c5a51';
+    c.fill(p)
+  }
+  if (elevations && (big || contours || elevation(X,Z)>10)) {
+    c.save();
+    c.clip(outlinePath);
+    c.drawImage(getContours(),-10560,-5640,13080,15120);
+    c.restore()
+  }
+  c.fillStyle='#126581';
+  c.fill(seaPath);
+  c.strokeStyle='#3890a6';
+  c.lineWidth=4;
+  c.stroke(seaPath);
+  c.lineCap=c.lineJoin='round';
+  if (big) {
+    c.fillStyle='#38656275';
+    c.fill(outlinePath);
+    c.strokeStyle='#59edce';
+    c.lineWidth=1.5/atlasView.scale;
+    c.stroke(outlinePath)
+  }
+  const visible=radius<900 ? localRoutes(X,Z,radius) : routes;
+  for (const major of [false,true]) {
+    c.strokeStyle=major ? '#dce4e5' : '#8294a4';
+    for (const route of visible) if ((route.w>=9)===major) {
+      c.lineWidth=big ? max(route.w,(major ? 1.33 : .65)/atlasView.scale) : major ? 10 : 5;
+      c.stroke(routePath(route))
+    }
+  }
+}
 
 const mapHome = {
   scale: .058,
@@ -305,33 +361,20 @@ function gps(big = false) {
   c.fillRect(0, 0, size, size);
   c.translate(size / 2, size / 2);
   c.save();
-  if (!big) c.rotate(-angle);
-  c.scale(scale, scale);
-  c.translate(big ? -atlasView.x : -x, big ? -atlasView.z : -z);
-  c.drawImage(mapCanvas, -10800, -6600, 14400, 16000);
-  if (big) {
-    c.fillStyle = '#126581';
-    c.fillRect(3600, -6600, 1100, 16000);
-    c.beginPath();
-    for (let i = 0; i < perimeter.length; i += 2) c.lineTo(perimeter[i], perimeter[i + 1]);
-    c.closePath();
-    c.fillStyle = '#38656275';
-    c.fill();
-    c.strokeStyle = '#59edce';
-    c.lineWidth = 1.5 / scale;
-    c.stroke();
-    c.lineCap = 'round';
-    for (let [name, w, p] of roads) {
-      if (w < 6) continue;
-      c.strokeStyle = w >= 9 ? '#dce4e5' : '#8294a4';
-      c.lineWidth = max(w, (w >= 9 ? 1.33 : .65) / scale);
-      c.beginPath();
-      c.moveTo(p[0], p[1]);
-      for (let i = 2; i < p.length; i += 2) c.lineTo(p[i], p[i + 1]);
-      c.stroke()
+  const {x:px,z:pz}=playerPosition(), yaw=playerHeading();
+  if (!big) c.rotate(-yaw);
+  c.scale(scale,scale);
+  c.translate(big ? -atlasView.x : -px,big ? -atlasView.z : -pz);
+  if (!big) {
+    if (max(abs(px-mapX),abs(pz-mapZ))>208) {
+      const ctx=mapCanvas.getContext('2d',{alpha:false});
+      mapX=px; mapZ=pz;
+      ctx.setTransform(.75,0,0,.75,384-mapX*.75,384-mapZ*.75);
+      drawMap(ctx,mapX,mapZ,512,false)
     }
-  }
-  if (big) {
+    c.drawImage(mapCanvas,mapX-512,mapZ-512,1024,1024)
+  } else {
+    drawMap(c,atlasView.x,atlasView.z,450/scale,true);
     pins = [];
     const ratio = .058 / scale;
     c.font = 'bold ' + 310 * ratio + 'px Arial';
@@ -369,10 +412,28 @@ function gps(big = false) {
       c.fillText(i + 1, X, Z + 100 * ratio)
     })
   }
+  if (walker && !flight && hypot(px-x,pz-z)*scale>36) {
+    c.save();
+    c.translate(x,z);
+    if (!big) c.rotate(yaw);
+    c.scale(1/scale,1/scale);
+    c.fillStyle='#0c3455';
+    c.beginPath();
+    c.arc(0,0,17,0,2*PI);
+    c.fill();
+    c.lineWidth=2;
+    c.strokeStyle='#f9c14c';
+    c.stroke();
+    c.fillStyle='#fff';
+    c.textAlign='center';
+    c.font='bold 21px Arial';
+    c.fillText('P',0,8);
+    c.restore()
+  }
   c.restore();
   if (!big) {
     c.save();
-    c.translate(-sin(angle) * 166, -cos(angle) * 166);
+    c.translate(-sin(yaw)*166,-cos(yaw)*166);
     c.fillStyle = '#102236';
     c.beginPath();
     c.arc(0, 0, 23, 0, 7);
@@ -383,8 +444,8 @@ function gps(big = false) {
     c.fillText('N', 0, 9);
     c.restore()
   } else {
-    c.translate((x - atlasView.x) * scale, (z - atlasView.z) * scale);
-    c.rotate(angle);
+    c.translate((px - atlasView.x) * scale, (pz - atlasView.z) * scale);
+    c.rotate(yaw);
     c.scale(.7, .7)
   }
   c.beginPath();
@@ -401,48 +462,105 @@ function gps(big = false) {
   c.fill()
 }
 
+let gaugeSpeed=-1, miniX, miniZ, miniAngle;
+function setText(id,value) {
+  const element=$(id);
+  if (element.textContent!==String(value)) element.textContent=value
+}
+
 function hud() {
-  let km = Math.round(abs(speed) * 3.6);
-  let percent = Math.round(slope(x, z, angle, 7) * 100);
-  $('grade').textContent = Math.round(elevation(x, z)) + ' m  ·  ' + (percent > 0 ? '+' : '') + percent +
-    '%';
-  $('speed').textContent = km;
-  $('gear').textContent = km ? (speed < 0 ? 'R' : 'D') : 'N';
+  const X=walker?.x ?? x, Z=walker?.z ?? z, a=walker?.yaw ?? angle;
+  const km = Math.round(abs(speed)*3.6), percent = Math.round(slope(X,Z,a,7)*100);
+  setText('grade',Math.round(elevation(X,Z))+' m  ·  '+(percent>0 ? '+' : '')+percent+'%');
   const roadName = near && near.dist < near.s.w / 2 + 1.5 ? near.s.name : '';
-  const landmark = places.find(([, X, Z]) => hypot(X - x, Z - z) < 90);
-  const waterfront = x > -490 && x < -305 && z < -110 && z > -830;
-  $('street').textContent = roadName || (waterfront ? 'Llano Amarillo' : landmark?.[0]) || (near && near.dist < 6 ? 'Algeciras' :
-    'Campo a través');
-  let g = $('gauge').getContext('2d');
-  g.clearRect(0, 0, 400, 400);
-  for (let i = 0; i < 53; i++) {
-    let a = PI * (.74 + i * .0292);
-    g.strokeStyle = i <= km / 2.5 ? '#57f2cc' : i >= 47 ? '#ff7754' : '#71808c';
-    g.lineWidth = 6;
-    g.beginPath();
-    g.moveTo(200 + 158 * cos(a), 200 + 158 * sin(a));
-    g.lineTo(200 + 179 * cos(a), 200 + 179 * sin(a));
-    g.stroke()
+  const landmark = places.find(([,u,v]) => (u-X)**2+(v-Z)**2<90**2);
+  const waterfront = X > -490 && X < -305 && Z < -110 && Z > -830;
+  setText('street', roadName || (waterfront ? 'Llano Amarillo' : landmark?.[0]) ||
+    (near && near.dist < 6 ? 'Algeciras' : 'Campo a través'));
+  if (walker) {
+    const d=hypot(X-x,Z-z), close=d<=boardingRange && accessibleFromCar(X,Z);
+    $('carDirection').style.transform='rotate('+(atan2(x-X,Z-z)-a)+'rad)';
+    setText('carDistance',d<1000 ? Math.round(d)+' m' : (d/1000).toFixed(1)+' km');
+    setText('carAction',close ? 'G · Get in' : 'R · Return')
+  } else {
+    $('turbo').hidden=boost<=0;
+    if (boost>0) $('pressure').style.transform='scaleX('+boost+')';
+    setText('speed',km);
+    setText('gear',gearLabel());
+    if (gaugeSpeed!==km) {
+      gaugeSpeed=km;
+      const g=$('gauge').getContext('2d');
+      g.clearRect(0,0,400,400);
+      for (let i=0; i<53; i++) {
+        const a=PI*(.74+i*.0292);
+        g.strokeStyle=i<=km*52/maxKmh ? '#57f2cc' : i>=47 ? '#ff7754' : '#71808c';
+        g.lineWidth=6;
+        g.beginPath();
+        g.moveTo(200+158*cos(a),200+158*sin(a));
+        g.lineTo(200+179*cos(a),200+179*sin(a));
+        g.stroke()
+      }
+    }
   }
-  gps()
-  drawCluster(km,percent)
+  updateMini(X,Z,a);
+  if (!walker && !flat && view===2) drawCluster(km,percent);
+  if (moved>12 && $('keys').style.opacity!=='0') $('keys').style.opacity=0
+}
+
+function updateMini(X,Z,a) {
+  if (miniX!==X || miniZ!==Z || miniAngle!==a) {
+    miniX=X; miniZ=Z; miniAngle=a;
+    gps();
+    if (!flat && !flight) cabinMap.needsUpdate=true
+  }
+}
+
+function updateControls() {
+  const action=walker ? 'Get in' : 'Get out';
+  document.body.classList.toggle('walking',!!walker);
+  document.body.classList.toggle('cockpit',!flat && !walker && view===2);
+  $('vehicle').title=action+' (G)';
+  $('vehicle').setAttribute('aria-label',walker ? 'Get in the car' : 'Get out of the car');
+  $('vehicle').setAttribute('aria-pressed',String(!!walker));
+  document.querySelector('#touch [data-key=shift]').textContent=walker ? 'Run' : 'Turbo';
+  $('resume').textContent=walker ? 'Resume walk' : 'Resume drive';
+  $('back').textContent=flight ? 'Volver al vuelo' : walker ? 'Volver a caminar' : 'Volver a conducir';
+  $('mapMe').title=flight || walker ? 'Centrar en mi posición' : 'Centrar en el coche';
+  const hints=walker ? [['WASD','Walk'],['Shift','Run'],['Click','Look'],['C',flat ? 'Zoom' : 'View'],['G',action],['R','Return']] :
+    [['W S','Drive'],['A D','Steer'],['Shift','Turbo'],['Space','Brake'],['G',action],['M','Map']];
+  $('keys').innerHTML=hints.map(([keys,label])=>'<span>'+keys.split(' ').map(k=>'<kbd>'+k+'</kbd>').join('')+' '+label+'</span>').join('');
+  const bindings=walker ? [['WASD','Walk'],['Shift','Run'],['Arrows / drag','Look around'],['R','Return to the car']] :
+    [['W / S or ↑ ↓','Accelerate, brake &amp; reverse'],['A / D or ← →','Steer'],['Space','Handbrake'],['R','Return to the nearest road'],['Q / E or drag','Look around']];
+  if (!walker) bindings.push(['Shift / X','Turbo / downshift']);
+  bindings.push(['G or Enter',walker ? 'Get back in near the car' : 'Get out when stopped'],['C',flat ? 'Change zoom' : 'Change camera']);
+  if ($('game').requestPointerLock) bindings.push(['Click / Esc','Capture / release mouse']);
+  if (!flat) bindings.push(['F','Free flight']);
+  bindings.push(['M','Map &amp; fast travel'],['V','Toggle engine sound']);
+  $('bindings').innerHTML=bindings.map(([hotkey,label])=>'<b>'+hotkey+'</b><span>'+label+'</span>').join('');
+  miniX=undefined
 }
 
 function closeMenu() {
+  if (loading3D) return;
   drag = null;
   orbit = 0;
-  mode = '';
+  mode = flight ? 'flight' : '';
   $('overlay').hidden = true;
-  keys = {}
+  keys = {};
+  invalidate()
 }
 
 function menu(m) {
+  if (opening || loading3D) return;
   if (mode === m) {
     closeMenu();
     return
   }
+  releaseMouse();
   mode = m;
+  stopFrames();
   keys = {};
+  showQuality();
   $('overlay').hidden = false;
   $('menu').hidden = m !== 'pause';
   $('atlas').hidden = m !== 'map';
@@ -458,55 +576,47 @@ $('map').onclick = $('radar').onclick = () => menu('map');
 $('pause').onclick = () => menu('pause');
 $('resume').onclick = $('back').onclick = closeMenu;
 $('restart').onclick = () => spawn();
-
-function graphics(isLow) {
-  low = isLow;
-  lastChunk = null;
-  scene.fog.density = low ? .00248 : .0016;
-  resize();
-  $('quality').textContent = 'Graphics · ' + ['Auto', 'Low', 'High'][quality]
-}
-$('quality').onclick = () => {
-  quality = (quality + 1) % 3;
-  graphics(quality === 1)
-};
-$('sound').onclick = () => {
-  if (!audio) {
-    audio = new AudioContext();
-    osc = audio.createOscillator();
-    gain = audio.createGain();
-    gain.gain.value = 0;
-    osc.type = 'triangle';
-    osc.connect(gain);
-    gain.connect(audio.destination);
-    osc.start()
+$('vehicle').onclick = () => toggleVehicle();
+$('returnCar').onclick = () => toggleVehicle(true);
+function changeCamera() {
+  if (mode) return;
+  if (flat) flatZoom=(flatZoom+1)%3;
+  else if (walker) walker.thirdPerson=!walker.thirdPerson;
+  else {
+    view=(view+1)%4;
+    document.body.classList.toggle('cockpit',view===2);
+    if (view===2) $('keys').style.opacity=0
   }
-  sound = !sound;
-  audio.resume();
-  $('waves').setAttribute('d', sound ? 'M16 9q3 3 0 6m3-9q6 6 0 12' : 'm16 10 5 5m0-5-5 5')
-};
+  invalidate()
+}
+$('cameraView').onclick=changeCamera;
+
 window.onkeydown = e => {
-  let k = e.key.toLowerCase();
+  if (opening) return;
+  const k=e.key.toLowerCase();
   if (e.ctrlKey || e.metaKey || e.altKey) return;
-  if (k === ' ' || k.startsWith('arrow')) e.preventDefault();
+  if ((k===' ' || k.startsWith('arrow')) && mode!=='pause') e.preventDefault();
   if (e.repeat) return;
-  if ((k === 'f' && !mode) || (flight && (k === 'f' || k === 'escape'))) return toggleFlight();
-  if (flight) {
-    keys[k] = true;
-    if (k === 'h') $('flightHelp').hidden = !$('flightHelp').hidden;
-    const jump = {'1':[-1008,-832,.35], '2':[-633,-151,2.4], '3':[-469,80,2.4]}[k];
+  if (k==='escape' && document.pointerLockElement) return releaseMouse();
+  if (k==='m') return menu('map');
+  if ((k==='f' && playing()) || (mode==='flight' && k==='escape')) return toggleFlight();
+  if (mode==='flight') {
+    keys[k]=true;
+    if (k==='h') $('flightHelp').hidden=document.body.classList.toggle('hideFlightHUD');
+    const jump={'1':[-1008,-832,.35],'2':[-633,-151,2.4],'3':[-469,80,2.4]}[k];
     if (jump) {
-      const [X,Z,yaw] = jump;
+      const [X,Z,yaw]=jump;
       camera.position.set(X,elevation(X,Z)+13,Z);
-      flight.yaw = yaw;
-      flight.pitch = -.32
+      flight.yaw=yaw;
+      flight.pitch=-.32
     }
+    invalidate();
     return
   }
   if (k === 'escape' || k === 'p') {
     if (mode) closeMenu();
     else menu('pause')
-  } else if (k === 'm') menu('map');
+  }
   else if (mode === 'map' && (k === '+' || k === '=')) zoomAtlas(1.6);
   else if (mode === 'map' && k === '-') zoomAtlas(1 / 1.6);
   else if (mode === 'map' && k === 'enter') $('go').click();
@@ -518,70 +628,109 @@ window.onkeydown = e => {
   }
   else if (k === 'v') $('sound').click();
   else if (!mode) {
-    keys[k] = true;
-    if (k === 'r') reset();
-    if (k === 'c') {
-      view = (view + 1) % 4;
-      if(view===2){
-        $('keys').style.opacity=0;
-        cabin.visible=true;
-        hud()
-      }
+    if (k==='g' || k==='enter') {
+      e.preventDefault();
+      return toggleVehicle()
     }
+    if (k==='r') return walker ? toggleVehicle(true) : reset();
+    if (k==='x' && !walker) return downshift();
+    if (k==='c') return changeCamera();
+    keys[k]=true;
+    invalidate()
   }
 };
-window.onkeyup = e => keys[e.key.toLowerCase()] = false;
+window.onkeyup = e => {
+  const k=e.key.toLowerCase();
+  if (keys[k]) {
+    delete keys[k];
+    invalidate()
+  }
+};
 window.onblur = () => {
-  keys = {};
-  drag = null;
+  keys={};
+  releaseMouse();
   if (!mode) menu('pause')
 };
+document.addEventListener('visibilitychange',()=>{
+  if (document.hidden) {
+    releaseMouse();
+    keys={};
+    stopFrames()
+  } else invalidate()
+});
 document.querySelectorAll('[data-key]').forEach(b => {
   b.onpointerdown = e => {
     b.setPointerCapture(e.pointerId);
-    keys[b.dataset.key] = true
+    keys[b.dataset.key]=true;
+    invalidate()
   };
-  b.onlostpointercapture = () => keys[b.dataset.key] = false
+  b.onlostpointercapture = () => {
+    delete keys[b.dataset.key];
+    invalidate()
+  }
 });
-let lastPose = "",
-  last = 0,
-  hudTime = -100,
-  frames = 0,
-  total = 0;
+
+let frameId=0, last=0, hudTime=-100, dirty=true;
+function stopFrames() {
+  cancelAnimationFrame(frameId);
+  frameId=last=0;
+  resetSamples();
+  updateSound()
+}
+function wake() {
+  if (!frameId && !document.hidden && playing()) frameId=requestAnimationFrame(frame)
+}
+function invalidate() {
+  dirty=true;
+  wake()
+}
 
 function frame(now) {
-  let dt = min(.1, (now - last) / 1000);
-  last = now;
-  if (audio) {
-    gain.gain.setTargetAtTime(sound && !mode ? .045 : 0, audio.currentTime, .04);
-    osc.frequency.setTargetAtTime(54 + abs(speed) * 4, audio.currentTime, .05)
-  }
-  if (flight) fly(dt);
-  else if (!mode) {
-    if (!quality && !low && now > 1400 && abs(speed) > 1) {
-      total += dt;
-      if (++frames === 55) {
-        if (total > 1.85) graphics(true);
-        frames = total = 0
-      }
+  frameId=0;
+  if (document.hidden || !playing()) return;
+  const ms=last ? now-last : 1000/60;
+  if (last) sampleFrame(ms);
+  last=now;
+  let dt=min(.1,ms/1000);
+  const force=dirty;
+  dirty=false;
+  let moving=false;
+  if (flight) {
+    fly(dt,now,force);
+    moving=!!(keys.w || keys.s || keys.a || keys.d || keys.e || keys.q || keys.arrowleft ||
+      keys.arrowright || keys.arrowup || keys.arrowdown)
+  } else {
+    const oldX=walker?.x ?? x, oldZ=walker?.z ?? z;
+    const oldAngle=camAngle, oldSteer=steer, oldBrake=braking, oldSpeed=speed;
+    const flameActive=flameTime>0;
+    while (dt>0) {
+      const step=min(dt,1/90);
+      if (walker) walkStep(step);
+      else drive(step,dt<=step);
+      dt-=step
     }
-    while (dt > 0) {
-      let s = min(dt, 1 / 90);
-      drive(s);
-      dt -= s
-    }
-    let pose = [x, z, angle, camAngle, view, Math.round(steer*250), lights.visible, innerWidth, innerHeight, low].join(',');
-    if (pose !== lastPose || queue.length || lastChunk === null) {
-      render();
-      lastPose = pose
-    }
-    if (now - hudTime > 65) {
+    if (walker) near=nearest(walker.x,walker.z);
+    const input=keys.w || keys.s || keys.arrowup || keys.arrowdown;
+    moving=walker ? !!(input || keys.a || keys.d || keys.q || keys.e || keys.arrowleft || keys.arrowright) :
+      !!(speed || input || keys.shift || boost || flameTime || turningCamera || steer!==oldSteer);
+    if (force || !moving || now-hudTime>65) {
       hud();
-      hudTime = now
+      hudTime=now
     }
+    if (force || walker || flameActive || flameTime || oldX!==x || oldZ!==z || oldAngle!==camAngle ||
+      oldSpeed!==speed || oldSteer!==steer || oldBrake!==braking || (!flat && (queue.length || lastChunk==null || face<6))) render()
   }
-  requestAnimationFrame(frame)
+  updateSound();
+  if (opening) {
+    // Start as soon as the foreground is built. Distant tiles and the
+    // remaining reflection faces can stream while the player drives.
+    if (flat || !queue.length || queue[0].distance>120**2) finishOpening();
+    else if ($('percent').textContent!=='96%') loadStage(96,'Drawing the waterfront…')
+  }
+  if (moving || dirty || (!flat && (queue.length || (!flight && face<6)))) wake();
+  else last=0
 }
+
 const places = [
   ['El Rinconcillo', -222, -3525, 1.97],
   ['Nuevo Mirador', -2350, -3610, .11],
@@ -603,7 +752,15 @@ places.forEach(([n, X, Z, a, look], i) => {
   let b = document.createElement('button');
   b.textContent = (i + 1) + ' · ' + n;
   b.onclick = () => {
-    spawn(X, Z, a, look);
+    if (flight) {
+      if (look!=null || a!=null) flight.yaw=-(look ?? a);
+      teleport({x:X,z:Z})
+    } else if (walker) {
+      const spot=freeSpot(X,Z,walker.yaw,true);
+      if (!spot) return;
+      walker.yaw=look ?? a ?? walker.yaw;
+      teleport(spot)
+    } else spawn(X,Z,a,look);
     teleportNotice(n)
   };
   $('places').append(b)
@@ -645,7 +802,8 @@ $('mapHome').onclick = () => {
   placeMarker()
 };
 $('mapMe').onclick = () => {
-  atlasView = {scale: max(atlasView.scale, .5), x, z};
+  const p=playerPosition();
+  atlasView = {scale: max(atlasView.scale, .5), x:p.x, z:p.z};
   gps(true);
   placeMarker()
 };
@@ -678,7 +836,7 @@ function targetAt(e) {
     const [name, x, z] = places[pin[2]];
     return {x, z, name, index:pin[2]}
   }
-  return freeSpot(X, Z, angle)
+  return flight ? {x:X,z:Z} : freeSpot(X, Z, angle, !!walker)
 }
 
 function placeMarker() {
@@ -704,9 +862,10 @@ function chooseTarget(e) {
   }
   chosen = spot;
   placeMarker();
-  const d = hypot(spot.x-x,spot.z-z);
+  const p=playerPosition(), d=hypot(spot.x-p.x,spot.z-p.z);
   const distance = d < 1000 ? Math.round(d)+' m' : (d/1000).toFixed(1)+' km';
-  $('mapHint').textContent = (spot.name || 'Punto elegido')+' · '+distance+' · Altitud '+Math.round(elevation(spot.x,spot.z))+' m';
+  $('mapHint').textContent = (spot.name || 'Punto elegido')+' · '+distance+
+    (elevations ? ' · Altitud '+Math.round(elevation(spot.x,spot.z))+' m' : '');
   $('go').disabled = false;
   $('go').textContent = 'Ir a ' + (spot.name || 'este punto')
 }
@@ -741,25 +900,67 @@ $('big').ondblclick = e => {
 // Invert the heading-up minimap transform for short-range jumps.
 $('radar').oncontextmenu = e => {
   e.preventDefault();
-  if (mode) return;
+  if (!playing()) return;
   const b = $('mini').getBoundingClientRect();
   const dx = ((e.clientX-b.left)/b.width-.5)*420/1.04;
   const dz = ((e.clientY-b.top)/b.height-.5)*420/1.04;
-  const spot = freeSpot(x+dx*cos(angle)-dz*sin(angle),z+dx*sin(angle)+dz*cos(angle),angle);
+  const p=playerPosition(), a=playerHeading();
+  const X=p.x+dx*cos(a)-dz*sin(a), Z=p.z+dx*sin(a)+dz*cos(a);
+  const spot=flight ? {x:X,z:Z} : freeSpot(X,Z,a,!!walker);
   if (spot) teleport(spot);
   else teleportNotice('Elige un punto en tierra dentro de Algeciras.')
 };
 
 function teleport(spot) {
-  x = spot.x;
-  z = spot.z;
-  near = nearest(x, z);
-  camAngle = angle;
-  speed = steer = 0;
-  overview = null;
-  lastChunk = null;
+  if (flight) {
+    const p=camera.position;
+    const height=max(13,p.y-elevation(p.x,p.z));
+    p.set(spot.x,elevation(spot.x,spot.z)+height,spot.z);
+    closeMenu();
+    teleportNotice('Teletransporte completado');
+    return
+  }
+  if (walker) {
+    walker.x=spot.x;
+    walker.z=spot.z;
+    walker.heading=walker.yaw;
+    walker.pitch=-.12
+  } else {
+    x=spot.x;
+    z=spot.z;
+    camAngle=angle;
+    overview=null
+  }
+  near=nearest(spot.x,spot.z);
+  speed=steer=0;
+  resetEngine();
+  if (!flat) lastChunk=null;
   closeMenu();
   teleportNotice(near && near.dist < 6 && near.s.name ? near.s.name : 'Teletransporte completado')
 }
+window.onresize=resize;
+$('game').addEventListener('webglcontextlost',event=>{
+  event.preventDefault();
+  unavailable=true;
+  if (flat) return;
+  releaseMouse();
+  if (flight) {
+    flight=null;
+    document.body.classList.remove('flying','hideFlightHUD');
+    $('flightHelp').hidden=true;
+    car.visible=true;
+    if (mode==='flight') closeMenu()
+  }
+  flat=true;
+  applyGraphics();
+  teleportNotice('3D unavailable · Switched to top-down view')
+});
+$('game').addEventListener('webglcontextrestored',()=>{
+  unavailable=false;
+  if (quality!=='2d' && ready3D) {
+    flat=false;
+    applyGraphics()
+  } else showQuality()
+});
+applyGraphics();
 spawn();
-requestAnimationFrame(frame);

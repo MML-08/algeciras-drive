@@ -85,18 +85,46 @@ for (let i = 0; i < perimeter.length; i += 2) {
     steps, b + v * (n + 1) / steps
   ], 'limit')
 }
-for (const [, p] of buildings) localObstacle(p);
+for (const [, p] of buildings) localObstacle(p, 'building');
 for (const [kind, p] of areas)
   if (kind === 'water') localObstacle(p, 'water');
 solidBox(-754, -999, 96, 60, -1.55);
 solidBox(-2262, -3674, 124, 145, .12);
 const noObstacles = [];
 
-function resolveMove(X, Z, a, placing = false) {
-  if (!insideTown(X, Z) || elevation(X, Z) < .1) return null;
+// Query the same footprints as the physics code. Storing a second, densely
+// sampled copy of every wall just for a 10 metre camera ray is expensive.
+function cameraClearance(x, z, a, d) {
+  const dx = -sin(a), dz = cos(a);
+  const x1 = x + dx * (d + 1), z1 = z + dz * (d + 1);
+  const left = min(x,x1), right = max(x,x1), top = min(z,z1), bottom = max(z,z1);
+  for (let i = floor(left / obstacleCell); i <= floor(right / obstacleCell); i++)
+    for (let j = floor(top / obstacleCell); j <= floor(bottom / obstacleCell); j++) {
+      const list = solids.get(i * 10000 + j);
+      if (!list) continue;
+      for (const obj of list) {
+        if (obj.type !== 'building' || left > obj.right || right < obj.left ||
+            top > obj.bottom || bottom < obj.top) continue;
+        const p = obj.p;
+        for (let k = 0, l = p.length - 2; k < p.length; l = k, k += 2) {
+          const X = p[l] - x, Z = p[l+1] - z, u = p[k] - p[l], v = p[k+1] - p[l+1];
+          const det = dx * v - dz * u;
+          if (!det) continue;
+          const s = (X * dz - Z * dx) / det;
+          if (s < 0 || s > 1) continue;
+          const t = (X * v - Z * u) / det;
+          if (t > 0 && t < d + 1) d = max(.5, t - 1)
+        }
+      }
+    }
+  return d
+}
+
+function resolveMove(X, Z, a, placing = false, walking = false) {
+  if (!insideTown(X, Z) || elevation(X, Z) < .1 || (!elevations && insideRing(X,Z,sea))) return null;
   const list = solids.get(key(X, Z, obstacleCell)) || noObstacles;
-  const dx = sin(a) * 1.14,
-    dz = -cos(a) * 1.14;
+  const radius = walking ? .32 : 1.02, reach = walking ? 0 : 1;
+  const dx = sin(a) * 1.14, dz = -cos(a) * 1.14;
   let contact = false;
   for (let pass = 0; pass < 3; pass++) {
     let corrected = false;
@@ -116,16 +144,16 @@ function resolveMove(X, Z, a, placing = false) {
           v = p[k + 1] - z0;
         const len = u * u + v * v;
         if (!len) continue;
-        for (let l = -1; l <= 1; l++) {
+        for (let l = -reach; l <= reach; l++) {
           const rx = X + dx * l - x0,
             rz = Z + dz * l - z0,
             t = max(0, min(1, (rx * u + rz * v) / len));
           const nx = rx - u * t,
             nz = rz - v * t,
             d2 = nx * nx + nz * nz;
-          if (d2 >= 1.02 * 1.02) continue;
+          if (d2 >= radius * radius) continue;
           if (placing || d2 < .000001) return null;
-          const amount = 1.021 / Math.sqrt(d2) - 1;
+          const amount = (radius + .001) / Math.sqrt(d2) - 1;
           X += nx * amount;
           Z += nz * amount;
           corrected = contact = true
@@ -142,14 +170,14 @@ function resolveMove(X, Z, a, placing = false) {
   }
 }
 // Choose a clear spot near the selected map point, never inside a footprint.
-function freeSpot(X, Z, a) {
+function freeSpot(X, Z, a, walking = false) {
   if (!insideTown(X, Z)) return null;
   for (let radius = 0; radius <= 75; radius += 3) {
     const steps = max(1, radius * 2);
     for (let i = 0; i < steps; i++) {
       const b = i * PI * 2 / steps;
-      const pt = resolveMove(X + radius * cos(b), Z + radius * sin(b), a, true);
-      if (pt) return pt
+      const pt = resolveMove(X + radius * cos(b), Z + radius * sin(b), a, true, walking);
+      if (pt && (!walking || outsideCoupe(pt.x,pt.z))) return pt
     }
   }
   return null

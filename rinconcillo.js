@@ -74,11 +74,22 @@ const rinconcillo = (() => {
     return best
   }
   const walks = urbanData.paths.filter(([, p]) => p[0] > -950 && p[0] < 300 && p[1] < -2100 && p[1] > -4100);
+  // Placement tests only need the nearest two metres of footpath.
+  const pathsByCell=new Map();
+  for (const [,p] of walks) for (let i=2;i<p.length;i+=2) {
+    const ax=p[i-2], az=p[i-1], bx=p[i], bz=p[i+1];
+    for (let u=floor((min(ax,bx)-2)/30);u<=floor((max(ax,bx)+2)/30);u++)
+      for (let v=floor((min(az,bz)-2)/30);v<=floor((max(az,bz)+2)/30);v++) {
+        const k=u*10000+v;
+        if (!pathsByCell.has(k)) pathsByCell.set(k,[]);
+        pathsByCell.get(k).push(ax,az,bx,bz)
+      }
+  }
   function walkGap(x, z) {
-    let best = 60;
-    for (const [, p] of walks)
-      for (let i = 2; i < p.length; i += 2)
-        best = min(best, segmentDistance(x, z, p[i - 2], p[i - 1], p[i], p[i + 1]));
+    let best=2;
+    const paths=pathsByCell.get(key(x,z,30));
+    if (paths) for (let i=0;i<paths.length;i+=4)
+      best=min(best,segmentDistance(x,z,paths[i],paths[i+1],paths[i+2],paths[i+3]));
     return best
   }
 

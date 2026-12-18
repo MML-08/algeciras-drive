@@ -1,6 +1,7 @@
 'use strict';
 // Decals are visible to the driver, but should not cast rectangular shadows.
 camera.layers.enable(2);
+const waterfrontSigns=[];
 // Local panels use metres and the same orientation as localFrame.
 function waterfrontLabel(x, z, a, u, y, v, w, h, text, color, style = 'bold', back = null) {
   const sheet = document.createElement('canvas');
@@ -33,6 +34,9 @@ function waterfrontLabel(x, z, a, u, y, v, w, h, text, color, style = 'bold', ba
   label.rotation.y = -a;
   label.position.set(x + u * cos(a) - v * sin(a), elevation(x, z) + y, z + u * sin(a) + v * cos(a));
   label.layers.set(2);
+  label.updateMatrix();
+  label.matrixAutoUpdate=false;
+  waterfrontSigns.push({label,cell:key(x,z)});
   scene.add(label)
 }
 

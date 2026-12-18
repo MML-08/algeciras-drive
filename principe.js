@@ -962,12 +962,9 @@ const principe = (() => {
   function glazing(e, t0, t1, y0, y1, r, tall, bay, level, light) {
     const cell = tall ? 8 : 0, u0 = tall ? .12 : .205, u1 = tall ? .88 : .795, v0 = .145, v1 = tall ? .89 : .75;
     const a = e.pt(t0, y0, r), b = e.pt(t1, y0, r), c = e.pt(t1, y1, r), d = e.pt(t0, y1, r);
-    const U = cell * 128 + bay, start = fronts.length / 3;
-    for (let j = 0; j < 6; j++) solidFaces.push(start + j);
-    fronts.push(...a, ...b, ...c, ...a, ...c, ...d);
+    const U = cell * 128 + bay;
     const flip = e.n > 0, L = U + (flip ? u1 : u0), Rr = U + (flip ? u0 : u1), B = level + v1, Tp = level + v0;
-    frontUV.push(L, B, Rr, B, Rr, Tp, L, B, Rr, Tp, L, Tp);
-    for (let j = 0; j < 6; j++) frontTint.push(light, light, light)
+    frontQuad(a,b,c,d,solidFaces,L,Rr,B,Tp,light,light)
   }
   const panel = (e, t0, t1, y0, y1, r, color, f = 1) =>
     quad(e.pt(t0, y0, r), e.pt(t1, y0, r), e.pt(t1, y1, r), e.pt(t0, y1, r), color, e.light * f);

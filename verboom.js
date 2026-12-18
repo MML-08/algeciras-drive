@@ -148,12 +148,13 @@ const verboom = (() => {
     if (!ring.every(([x, z]) => inDeck(x, z))) shapes = faces.map(f => clip(ring, f)).filter(s => s.length > 2);
     const c = col(color);
     for (const s of shapes) {
-      const f = s.map(([x, z]) => shadeAt(x, z, lines));
-      for (let i = 1; i + 1 < s.length; i++)
-        for (const k of [0, i, i + 1]) {
-          pos.push(s[k][0], y, s[k][1]);
-          colors.push(c.r * f[k], c.g * f[k], c.b * f[k])
-        }
+      const first = pos.length / 3;
+      for (const [x, z] of s) {
+        const f = shadeAt(x, z, lines);
+        pos.push(x, y, z);
+        colors.push(c.r * f, c.g * f, c.b * f)
+      }
+      for (let i = 1; i + 1 < s.length; i++) meshIndices.push(first, first + i, first + i + 1)
     }
   }
   const rect = (t, s, T1, S1) => [P(t, s), P(T1, s), P(T1, S1), P(t, S1)];

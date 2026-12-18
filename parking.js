@@ -344,48 +344,92 @@ function parkedModel(type, lod) {
 rinconcillo.parking(parked);
 
 const fleetModels = parkedLengths.map((_, type) => [-1,0,1,2].map(lod=>parkedModel(type,lod)));
-const fleetGroups = new Map();
-for (const car of parkedCars) {
-  const id = key(car.x, car.z);
-  if (!fleetGroups.has(id)) fleetGroups.set(id, parkedLengths.map(()=>[]));
-  fleetGroups.get(id)[car.model].push(car)
-}
-
-function parkCell(parent, id) {
-  const groups = fleetGroups.get(id);
-  if (!groups) return;
-  groups.forEach((cars, type) => {
-    if (!cars.length) return;
-    const batch = new T.InstancedMesh(fleetModels[type][0], parkedFinish, cars.length);
-    batch.userData.cars=cars;
-    batch.userData.type=type;
-    cars.forEach(({
-      x,
-      z,
-      a,
-      paint
-    }, i) => {
-      const m = new T.Matrix4().makeRotationY(-a);
-      const grade = (u, v) => (elevation(x + u, z + v) - elevation(x - u, z - v)) / 2;
-      m.elements[1] = grade(cos(a), sin(a));
-      m.elements[9] = grade(-sin(a), cos(a));
-      m.setPosition(x, elevation(x, z) + .002, z);
-      batch.setMatrixAt(i, m);
-      batch.setColorAt(i, col(paint))
-    });
-    parent.add(batch)
+// Store each transform once, independently of streamed meshes. Each view
+// picks its own visible instances, including the sun and the six cube faces.
+const fleetGroups = new Map(), localCars = [];
+const fleetBatches = fleetModels.map((models,type) => {
+  const capacity = parkedCars.filter(c=>c.model===type).length;
+  return models.map(g => {
+    const batch = new T.InstancedMesh(g,parkedFinish,capacity);
+    batch.setColorAt(0,col(0xffffff));
+    batch.instanceMatrix.setUsage(T.DynamicDrawUsage);
+    batch.instanceColor.setUsage(T.DynamicDrawUsage);
+    batch.frustumCulled=batch.matrixAutoUpdate=false;
+    batch.userData.cars=[];
+    batch.count=0;
+    scene.add(batch);
+    return batch
   })
+});
+const fleetDraws=fleetBatches.flat();
+for (const c of parkedCars) {
+  const {x,z,a}=c, id=key(x,z);
+  if (!fleetGroups.has(id)) fleetGroups.set(id,[]);
+  fleetGroups.get(id).push(c);
+  const m=new T.Matrix4().makeRotationY(-a);
+  const grade=(u,v)=>(elevation(x+u,z+v)-elevation(x-u,z-v))/2;
+  m.elements[1]=grade(cos(a),sin(a));
+  m.elements[9]=grade(-sin(a),cos(a));
+  const y=elevation(x,z)+.002;
+  m.setPosition(x,y,z);
+  c.matrix=m;
+  c.color=col(c.paint);
+  c.bounds=new T.Sphere(new T.Vector3(x,y+.84,z),2.85)
 }
 
-// Keep the collision and placement matrices fixed when changing detail.
-// The closest vehicle in a material batch determines the shared geometry.
-function nearbyCars(x,z) {
-  for (const m of chunks.values()) if (m.visible) for (const batch of m.children) {
-    const {cars,type}=batch.userData;
-    if (!cars) continue;
-    let d=Infinity;
-    for(const c of cars)d=min(d,(c.x-x)**2+(c.z-z)**2);
-    const lod=low ? d<19**2?2:d<61**2?1:0 : d<27**2?3:d<49**2?2:d<105**2?1:0;
-    batch.geometry=fleetModels[type][lod]
+function collectCars(k,r) {
+  localCars.length=0;
+  for (let i=-r; i<=r; i++) for (let j=-r; j<=r; j++) {
+    const group=fleetGroups.get(k+i*10000+j);
+    if (group) localCars.push(...group)
   }
 }
+
+function nearbyCars(eye,frustum) {
+  for (const batch of fleetDraws) {
+    batch.count=0;
+    batch.userData.changed=false
+  }
+  const main=eye===camera;
+  for (const c of localCars) {
+    if (!frustum.intersectsSphere(c.bounds)) continue;
+    const d=c.bounds.center.distanceToSquared(main ? camera.position : car.position);
+    // A car covering a handful of pixels of a 128px reflection face does
+    // not need mirrors, individual door handles and fully modelled rims.
+    const lod=eye===sunlight ? (d<45**2 ? 1 : 0) :
+      !main ? (d<12**2 ? 2 : d<36**2 ? 1 : 0) :
+      lite ? (d<23**2 ? 1 : 0) :
+      low ? (d<19**2 ? 2 : d<61**2 ? 1 : 0) :
+      d<27**2 ? 3 : d<49**2 ? 2 : d<105**2 ? 1 : 0;
+    const batch=fleetBatches[c.model][lod], i=batch.count++;
+    if (batch.userData.cars[i]===c) continue;
+    batch.userData.cars[i]=c;
+    batch.setMatrixAt(i,c.matrix);
+    batch.setColorAt(i,c.color);
+    batch.userData.changed=true
+  }
+  for (const batch of fleetDraws) {
+    batch.visible=batch.count>0;
+    if (!batch.userData.changed) continue;
+    for (const attr of [batch.instanceMatrix,batch.instanceColor]) {
+      attr.clearUpdateRanges();
+      attr.addUpdateRange(0,batch.count*attr.itemSize);
+      attr.needsUpdate=true
+    }
+  }
+}
+
+const viewFrustum = new T.Frustum(), viewProjection = new T.Matrix4();
+scene.onBeforeRender = (renderer,scene,eye) => {
+  viewProjection.multiplyMatrices(eye.projectionMatrix,eye.matrixWorldInverse);
+  viewFrustum.setFromProjectionMatrix(viewProjection);
+  for (const part of harbour.children) selectScenery(part.geometry,viewFrustum);
+  if (eye!==sunlight) {
+    selectScenery(horizon.geometry,viewFrustum);
+    selectScenery(cityOutline.geometry,viewFrustum)
+  }
+  if (eye===mirrorCamera) return;
+  for (const cell of activeCells.values())
+    for (const m of cell.children) m.visible=viewFrustum.intersectsBox(m.geometry.boundingBox);
+  nearbyCars(eye,viewFrustum)
+};

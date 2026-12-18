@@ -19,7 +19,14 @@ with TemporaryDirectory() as isolated, sync_playwright() as pw:
         page.on("request", lambda r: errors.append(r.url[:100])
                 if r.url != target.as_uri() and not r.url.startswith(("data:", "blob:")) else None)
     page.goto(target.as_uri())
-    page.wait_for_function("typeof renderer !== 'undefined' && renderer.info.render.frame > 0")
+    page.wait_for_function("typeof frameId !== 'undefined' && !frameId && renderer.info.render.frame > 0 && !opening",
+                           timeout=90000)
+    page.wait_for_function("!document.getElementById('intro') && !document.body.hasAttribute('data-loading')")
+    if page.evaluate("quality!=='high'"):
+        page.keyboard.press("Escape")
+        page.click('[data-quality="high"]')
+        page.click("#resume")
+        page.wait_for_function("!frameId && !low")
     # Check the offline distant mesh and the deck on the land side of the
     # balustrade. The 6 m raster previously submerged part of the promenade.
     assert page.evaluate("""() => {
@@ -48,24 +55,33 @@ with TemporaryDirectory() as isolated, sync_playwright() as pw:
           [seafrontNorth,seafrontSouth].every(r=>r.oneWay && r.lanes===2 &&
             r.parts.every((s,i)=>i===0 || Math.abs(s.start-r.parts[i-1].start-r.parts[i-1].d)<1e-6));
     }""")
-    page.evaluate("spawn(-504,-354,.06); render()")
+    page.evaluate("spawn(-504,-354,.06)")
+    page.wait_for_function("!frameId && !queue.length")
     # Check the three shared vehicle models and their street-level placement.
     assert page.evaluate("""() => {
         const models=new Set();
-        for(const chunk of chunks.values()) for(const vehicle of chunk.children){
-            if(!vehicle.isInstancedMesh) continue;
+        const ids = new Set();
+        for(const vehicle of fleetDraws){
+            if(!vehicle.visible) continue;
             const matrix=new THREE.Matrix4();
             for(let i=0;i<vehicle.count;i++){
                 vehicle.getMatrixAt(i,matrix);
                 const [x,y,z]=matrix.elements.slice(12,15);
                 if(Math.abs(y-elevation(x,z))>.04) return false;
+                const car=vehicle.userData.cars[i];
+                if(ids.has(car)) return false;
+                ids.add(car);
+                const d=car.bounds.center.distanceTo(camera.position);
+                const lod=d<27?3:d<49?2:d<105?1:0;
+                if(vehicle.geometry!==fleetModels[car.model][lod]) return false;
             }
             models.add(vehicle.geometry);
         }
         return models.size>=3
     }""")
-    page.evaluate("spawn(); render()")
-    # Free flight must stream scenery independently and leave the car in place.
+    page.evaluate("spawn()")
+    page.wait_for_function("!frameId && !queue.length")
+    # Flight streams independently, including while jumping on the atlas.
     parked = page.evaluate("[x,z,angle,view]")
     page.keyboard.press("f")
     page.wait_for_function("mode==='flight' && !car.visible && !$('flightHelp').hidden")
@@ -85,15 +101,83 @@ with TemporaryDirectory() as isolated, sync_playwright() as pw:
     page.wait_for_function("camera.rotation.y < .1 && camera.rotation.x < -.4")
     page.keyboard.press("h")
     assert page.evaluate("$('flightHelp').hidden && !car.visible")
+    page.keyboard.press("h")
+    page.keyboard.press("m")
+    page.click("#mapMe")
+    assert page.evaluate("atlasView.x===camera.position.x && atlasView.z===camera.position.z && !frameId")
+    page.locator("#places button").nth(13).click()
+    page.wait_for_function("mode==='flight' && camera.position.x===-508 && !car.visible")
+    mini=page.locator("#mini").bounding_box()
+    page.mouse.click(mini["x"]+mini["width"]*.5, mini["y"]+mini["height"]*.4, button="right")
+    page.wait_for_function("mode==='flight' && camera.position.z < -290")
+    assert page.evaluate("[x,z,angle,view]") == parked
+    expected=page.evaluate("freeSpot(camera.position.x,camera.position.z,-flight.yaw)")
+    yaw=page.evaluate("-flight.yaw")
     page.keyboard.press("f")
     page.wait_for_function("!mode && car.visible && lastChunk===key(x,z)")
+    assert page.evaluate("[x,z,angle,speed]")==[expected["x"],expected["z"],yaw,0]
+    page.evaluate("spawn()")
     assert page.evaluate("[x,z,angle,view]") == parked
+    page.wait_for_function("!frameId")
+    idle = page.evaluate("renderer.info.render.frame")
+    page.wait_for_timeout(175)
+    assert page.evaluate("renderer.info.render.frame") == idle
+    # Leave from the cockpit, walk around, then restore the same view.
+    page.keyboard.press("c")
+    page.keyboard.press("c")
+    page.wait_for_function("view===2 && cabin.visible")
+    page.keyboard.press("g")
+    page.wait_for_function("walker && exterior.visible && !cabin.visible && !frameId")
+    assert page.evaluate("outsideCoupe(walker.x,walker.z) && accessibleFromCar(walker.x,walker.z)")
+    page.keyboard.press("Enter")
+    page.wait_for_function("!walker && cabin.visible")
+    page.click("#vehicle")
+    page.keyboard.press("c")
+    page.wait_for_function("driver && driver.visible")
+    # Real pointer lock, with motion after the button is already up.
+    yaw=page.evaluate("walker.yaw")
+    page.mouse.click(568,322)
+    page.wait_for_function("document.pointerLockElement===$('game')",timeout=5000)
+    page.mouse.move(640,350)
+    page.wait_for_function("yaw=>Math.abs(walker.yaw-yaw)>.1",arg=yaw,timeout=5000)
+    page.mouse.move(568,322)
+    page.keyboard.press("m")
+    page.wait_for_function("!document.pointerLockElement && mode==='map'")
+    page.keyboard.press("m")
+    page.keyboard.down("w")
+    page.wait_for_function("hypot(walker.x-x,walker.z-z)<2.8")
+    page.keyboard.up("w")
+    assert page.evaluate("outsideCoupe(walker.x,walker.z)")
+    page.keyboard.down("Shift")
+    page.keyboard.down("s")
+    page.wait_for_function("hypot(walker.x-x,walker.z-z)>5")
+    page.keyboard.up("s")
+    page.keyboard.up("Shift")
+    page.keyboard.press("g")
+    assert page.evaluate("!!walker")
+    page.keyboard.press("m")
+    page.locator("#places button").first.click()
+    page.wait_for_function("walker && walker.z < -3400 && !frameId")
+    assert page.evaluate("[x,z,angle,0]") == parked
+    page.keyboard.press("r")
+    page.wait_for_function("!walker && !driver.visible && cabin.visible && !frameId")
+    page.keyboard.press("c")
+    page.keyboard.press("c")
+    assert page.evaluate("[x,z,angle,view]") == parked
+    page.keyboard.down("Shift")
+    page.wait_for_function("boost===1 && speed>11 && !$('turbo').hidden")
+    page.keyboard.up("Shift")
+    page.wait_for_function("flameTime>0 && exhaustFlames.visible",timeout=3000)
+    page.wait_for_function("flameTime===0 && !exhaustFlames.visible && $('turbo').hidden")
+    page.evaluate("spawn()")
     page.keyboard.press("Escape")
-    page.click("#quality")
+    page.click('[data-quality="low"]')
     page.click("#resume")
     page.wait_for_function("low && !mode && horizon.geometry===panoramaLevels[0] && !bayTarget")
     page.keyboard.down("w")
     page.wait_for_function("speed > 4")
+    page.keyboard.press("g")
+    assert page.evaluate("!walker && speed>1.2")
     print("Moving FPS (Low)",page.evaluate("""async () => {
         let start=performance.now(), n=0, active=true;
         function count(){if(active){n++; requestAnimationFrame(count)}}
@@ -120,6 +204,10 @@ with TemporaryDirectory() as isolated, sync_playwright() as pw:
         page.locator("#places button").nth(i).click()
         page.wait_for_function("!mode && lastChunk===key(x,z) && !queue.length")
         assert page.evaluate("near.dist<2.1 && renderer.info.render.triangles>1000")
+        page.keyboard.press("g")
+        assert page.evaluate("walker && accessibleFromCar(walker.x,walker.z)"), i
+        page.keyboard.press("g")
+        assert page.evaluate("!walker")
     # Click into open terrain, zoom around the cursor, drive without any
     # nearby road and use the recovery control.
     page.keyboard.press("m")
@@ -193,8 +281,127 @@ with TemporaryDirectory() as isolated, sync_playwright() as pw:
     page.keyboard.press("c")
     page.keyboard.press("v")
     assert page.evaluate("view===1 && sound")
+    page.wait_for_function("audio.state==='running' && motor.output.value>.1")
     page.keyboard.press("Escape")
     assert page.is_visible("#menu")
+    page.wait_for_function("motor.output.value<.001")
+    # A level, obstruction-free acceleration and brake run, independent of
+    # street layout or frame rate. Verify the signal the engine produces.
+    run=page.evaluate("""async () => {
+        speed=0;
+        const gears=new Set();
+        let sprint=0, stop=0;
+        for(let i=0;i<90*36;i++){
+          powertrain(1/90,0,true,false,false);
+          if(!sprint && speed*3.6>=100) sprint=(i+1)/90;
+          gears.add(gearIndex)
+        }
+        const peak=speed*3.6;
+        for(let i=0;i<90*15;i++) powertrain(1/90,0,true,false,false,true);
+        const boosted=speed*3.6;
+        powertrain(1/90,0,false,false,false);
+        const coasting=speed*3.6;
+        let pops=0;
+        while(speed>68) powertrain(1/90,0,false,false,false);
+        while(speed>0 && stop<10) {
+          const before=gearIndex;
+          powertrain(1/90,0,false,true,false);
+          if(gearIndex<before && flameTime>0) pops++;
+          stop+=1/90
+        }
+        const ctx=new OfflineAudioContext(1,44100,44100);
+        const engine=engineAudio(ctx);
+        engine.output.value=.53;
+        engine.exhaust.gain.value=.45;
+        engine.intake.gain.value=.22;
+        engine.exhaust.oscillator.frequency.value=40;
+        engine.intake.oscillator.frequency.value=40.12;
+        const pcm=(await ctx.startRendering()).getChannelData(0);
+        let sum=0,amp=0;
+        for(const v of pcm){sum+=v*v; amp=max(amp,abs(v))}
+        return {sprint,peak,boosted,coasting,stop,pops,gears:gears.size,amp,rms:Math.sqrt(sum/pcm.length)}
+    }""")
+    print("Drivetrain and audio",run)
+    assert 3<run["sprint"]<6 and 240<run["peak"]<250 and run["gears"]==6
+    assert 300<run["coasting"]<run["boosted"]<310 and run["pops"]==5
+    assert 3<run["stop"]<5 and .005<run["rms"]<run["amp"]<1
+    corners=page.evaluate("""() => {
+        const saved=[x,z,angle,camAngle], result=[];
+        for(const v of [5,20,35,60]) {
+          [x,z,angle,camAngle]=[-667,-952,.09,.09];
+          steer=0;
+          keys.d=true;
+          for(let i=0;i<27;i++) {
+            speed=v;
+            drive(1/90,false)
+          }
+          result.push(Math.round((angle-.09)*180/PI))
+        }
+        [x,z,angle,camAngle]=saved;
+        speed=steer=0;
+        keys={};
+        return result
+    }""")
+    print("Turn after 300 ms at 18, 72, 126 and 216 km/h (degrees)",corners)
+    assert corners[0]>=18 and corners[1]>=18 and corners[2]>=13 and 6<=corners[3]<corners[2]
+    page.click('[data-quality="lite"]')
+    page.click("#resume")
+    page.wait_for_function("lite && !frameId && !shadowTarget && !bayTarget && activeCells.size===9")
+    assert page.evaluate("$('game').width===640")
+    page.keyboard.press("Escape")
+    # Exercise sustained overload and recovery without relying on machine speed.
+    assert page.evaluate("""async () => {
+        for(let i=0;i<80;i++) sampleFrame(70);
+        if(level!==presets.lite)return false;
+        await graphics('auto');
+        setLevel(presets.high);
+        cooldown=0;
+        const start=level;
+        sampleFrame(500);
+        if(level!==start)return false;
+        for(let i=0;i<26;i++) sampleFrame(50);
+        const reduced=level;
+        for(let i=0;i<650;i++) sampleFrame(16);
+        return reduced<start && level>reduced
+    }""")
+    page.click('[data-quality="2d"]')
+    page.click("#resume")
+    page.wait_for_function("flat && !frameId && flatTile")
+    page.reload()
+    page.wait_for_function("typeof flatTile!=='undefined' && flatTile && !frameId")
+    assert page.evaluate("flat && !ready3D && typeof THREE==='undefined'")
+    page.keyboard.press("g")
+    assert page.evaluate("!!walker")
+    page.keyboard.press("Escape")
+    page.click('[data-quality="high"]')
+    page.wait_for_function("ready3D && !flat && !low",timeout=60000)
+    page.click("#resume")
+    page.wait_for_function("walker && !frameId && face===6 && shadowTarget.width===2048",timeout=60000)
+    page.click("#returnCar")
+    assert page.evaluate("!walker")
+    page.add_init_script("""
+        const context=HTMLCanvasElement.prototype.getContext;
+        HTMLCanvasElement.prototype.getContext=function(name,...args) {
+            return name==='webgl2' ? null : context.call(this,name,...args)
+        };
+        Object.defineProperty(window,'localStorage',{get(){throw Error('Storage disabled')}})
+    """)
+    page.reload()
+    page.wait_for_function("typeof flatTile!=='undefined' && flatTile && !frameId")
+    assert page.evaluate("flat && !gl && !ready3D")
+    page.keyboard.down("w")
+    page.wait_for_function("z < -1055")
+    page.keyboard.up("w")
+    page.keyboard.press("r")
+    page.click("#vehicle")
+    assert page.evaluate("!!walker")
+    page.add_init_script("window.DecompressionStream=undefined")
+    page.reload()
+    page.wait_for_function("typeof flatTile!=='undefined' && flatTile && !frameId")
+    assert page.evaluate("flat && !elevations && $('grade').hidden && resolveMove(x,z,angle,true)!==null")
+    page.keyboard.press("m")
+    page.locator("#places button").nth(13).click()
+    assert page.evaluate("z > -300 && !mode && !ready3D")
     assert not errors, errors
     print("All checks passed.")
     browser.close()

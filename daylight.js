@@ -40,6 +40,8 @@ const sunUniforms = {
   carOrigin: {
     value: new T.Vector3()
   },
+  pedestrian: {value:new T.Vector3()},
+  tailGlow: {value:0},
   carHeading: {
     value: new T.Vector2()
   },
@@ -51,9 +53,18 @@ let shadowTarget, lastSunX = Infinity,
   lastSunZ = Infinity;
 
 function updateLight(x, z, h) {
-  sunUniforms.carOrigin.value.set(x, h, z);
+  sunUniforms.tailGlow.value=flameStrength*min(1,flameTime*12);
+  sunUniforms.pedestrian.value.set(x,z,driver?.visible ? 1 : 0);
+  sunUniforms.carOrigin.value.copy(car.position);
   sunUniforms.carHeading.value.set(sin(angle), cos(angle));
   sunUniforms.eco.value = low;
+  if (lite) {
+    if (shadowTarget) shadowTarget.dispose();
+    shadowTarget = null;
+    sunUniforms.sunDepth.value = null;
+    sunUniforms.shadowStep.value = 0;
+    return
+  }
   const res = low ? 768 : 2048;
   if (!shadowTarget || shadowTarget.width !== res) {
     if (shadowTarget) shadowTarget.dispose();
@@ -73,7 +84,7 @@ function updateLight(x, z, h) {
   sunlight.lookAt(x, h, z);
   sunlight.updateMatrixWorld();
   lightMatrix.multiplyMatrices(sunlight.projectionMatrix, sunlight.matrixWorldInverse);
-  const omit = [car, sky, horizon, ocean, cityOutline];
+  const omit = [car, driver, sky, horizon, ocean, cityOutline, hills].filter(item=>item?.visible);
   for (const item of omit) item.visible = false;
   scene.overrideMaterial = depthOnly;
   renderer.setRenderTarget(shadowTarget);
@@ -86,11 +97,13 @@ const lightGLSL = `
   uniform sampler2D sunDepth;
   uniform mat4 sunMatrix;
   uniform float shadowStep;
-  uniform vec3 sunVector,carOrigin;
+  uniform float tailGlow;
+  uniform vec3 sunVector,carOrigin,pedestrian;
   uniform vec2 carHeading;
   uniform bool eco;
   varying vec3 vStreetPos;
   float shelter(vec3 pos,vec3 n){
+    if(shadowStep==0.)return 0.;
     vec3 uvw=(sunMatrix*vec4(pos+n*(shadowStep*142.),1.)).xyz*.5+.5;
     float edge=max(abs(uvw.x-.5),abs(uvw.y-.5));
     if(edge>.497)return 0.;
@@ -136,6 +149,14 @@ function lightMaterial(mat, kind) {
         vec2 local=vec2(dot(delta.xz,carHeading.yx),dot(delta.xz,vec2(-carHeading.x,carHeading.y)));
         float ao=length(max(abs(local)-vec2(.73,1.56),vec2(0.)));
         vec2 castDir=sunVector.xz/sunVector.y;
+        if(pedestrian.z>0.){
+          vec2 offset=vStreetPos.xz-pedestrian.xy;
+          float t=clamp(-dot(offset,castDir)/dot(castDir,castDir),0.,1.61);
+          float width=.133+.118*smoothstep(.55,1.04,t)-.1*smoothstep(1.37,1.6,t);
+          float shadow=1.-smoothstep(width-.055,width+.082,length(offset+castDir*t));
+          outgoingLight*=1.-.56*shadow*(1.-shade);
+          outgoingLight*=.45+.55*smoothstep(.06,.43,length(offset));
+        }
         vec2 shift=vec2(dot(castDir,carHeading.yx),dot(castDir,vec2(-carHeading.x,carHeading.y)));
         float shell=length(max(abs(local+shift*.65)-vec2(.93,1.962),vec2(0.)));
         float top=length(max(abs(local+shift*1.22)-vec2(.72,1.12),vec2(0.)));
@@ -143,6 +164,10 @@ function lightMaterial(mat, kind) {
         float wheel=length(max(abs(abs(local)-vec2(.89,1.355))-vec2(.105,.146),vec2(0.)));
         outgoingLight*=1.-.65*(1.-smoothstep(.04,.221,projected))*(1.-shade);
         outgoingLight*=(.19+.81*smoothstep(.05,.69,ao))*(.23+.77*smoothstep(0.,.26,wheel));
+        if(tailGlow>0.){
+          vec2 offset=(vec2(abs(local.x),local.y)-vec2(.672,2.76))*vec2(1.7,1.08);
+          outgoingLight+=vec3(.52,.127,.013)*tailGlow*max(0.,1.-length(offset));
+        }
         vec3 viewRay=normalize(vStreetPos-cameraPosition);
         float sparkle=max(0.,dot(reflect(viewRay,normalW),sunVector));
         float glint=clamp(diffuseColor.r*6.,.24,1.);

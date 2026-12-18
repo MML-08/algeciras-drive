@@ -23,7 +23,10 @@ def build():
     for font in ("barlow.ttf", "display.ttf"):
         data = base64.b64encode((ROOT / font).read_bytes()).decode("ascii")
         html = html.replace(f"url({font})", f"url(data:font/ttf;base64,{data})")
-    loader = read("terrain.js").split("for (const src of [", 1)[1].split("]", 1)[0]
+    for name, mime in (("tour.jpg", "image/jpeg"), ("tour.mp4", "video/mp4")):
+        data = base64.b64encode((ROOT / name).read_bytes()).decode("ascii")
+        html = html.replace(f'"{name}"', f'"data:{mime};base64,{data}"')
+    loader = read("terrain.js")
     modules = re.findall(r"'([\w.-]+\.js)'", loader)
     if not modules or modules[-1] != "game.js":
         raise ValueError("Check terrain.js module list")

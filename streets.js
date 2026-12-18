@@ -6,15 +6,17 @@ function parked(x, z, a, paint) {
   const choice = floor(abs(sin(x * 13.97 + z * 2.7)) * 1234);
   const model = [0, 0, 1, 2, 4, 1, 2, 3, 0, 4, 2][choice%11];
   const length = parkedLengths[model];
-  solidBox(x, z, 1.82, length, a);
-  parkedCars.push({
+  solidBox(x, z, 1.82, length, a, 'vehicle');
+  const car = {
     x,
     z,
     a,
     paint,
     model,
     length
-  })
+  };
+  parkedCars.push(car);
+  cover(x,z,x,z,'parking',car)
 }
 const parkingColors = [0xd7d9d4, 0x859195, 0x234467, 0xefece6, 0x8f1819, 0x2d323d, 0xb2b9bc, 0xd7d8d1,
   0x46494f, 0x5893a8, 0xe3e1dd, 0x293547, 0x9f9e96, 0x3e4b46, 0xbb3232, 0xe6e5e3, 0x202126, 0x7d868f, 0x1d407a];
@@ -130,9 +132,8 @@ function groundDetails(c, x, z, detail) {
   }
 }
 
-function paintParkedShadows(c, x, z) {
-  for (const car of parkedCars) {
-    if (abs(car.x - x - 60) > 64 || abs(car.z - z - 60) > 64) continue;
+function paintParkedShadows(c, cars) {
+  for (const car of cars) {
     c.save();
     c.translate(car.x, car.z);
     c.rotate(car.a);

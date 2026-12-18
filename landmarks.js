@@ -1,7 +1,7 @@
 // Geometry is authored in metres, with positive local Z facing the square or road.
 function localFrame(x, z, a, draw) {
   const first = pos.length,
-    start = fronts.length;
+    start = fronts.length, u = cos(a), v = sin(a);
   draw();
   for (const [array, offset] of [
       [pos, first],
@@ -10,8 +10,8 @@ function localFrame(x, z, a, draw) {
     for (let i = offset; i < array.length; i += 3) {
       const X = array[i],
         Z = array[i + 2];
-      array[i] = x + X * cos(a) - Z * sin(a);
-      array[i + 2] = z + X * sin(a) + Z * cos(a)
+      array[i] = x + X * u - Z * v;
+      array[i + 2] = z + X * v + Z * u
     }
   }
 }

@@ -204,20 +204,9 @@ foliage.onBeforeCompile = shader => {
 
 // Negative U marks the alpha-tested geometry in the shared shadow pass.
 function leafQuad(a, b, c, d, id, tint = 1, lo = 0, hi = 1, left = 0, right = 1) {
-  const first = fronts.length / 3;
-  fronts.push(...a, ...b, ...c, ...a, ...c, ...d);
-  const u = t => -(id % 4 + .007 + .986 * t) / 4,
-    v = t => (floor(id / 4) + .007 + .986 * (1 - t)) / 3;
-  const l = u(left),
-    r = u(right),
-    y = v(lo),
-    Y = v(hi);
-  frontUV.push(l, y, r, y, r, Y, l, y, r, Y, l, Y);
-  for (let i = 0; i < 6; i++) {
-    plantFaces.push(first + i);
-    const f = tint * (i === 0 || i === 1 || i === 3 ? .74 : 1.04);
-    frontTint.push(f, f, f)
-  }
+  const u = id % 4 + .007, v = floor(id / 4) + .007;
+  frontQuad(a,b,c,d,plantFaces,-(u+.986*left)/4,-(u+.986*right)/4,
+    (v+.986*(1-lo))/3,(v+.986*(1-hi))/3,tint*.74,tint*1.04)
 }
 
 // Store trunk vertices until localFrame and add have placed them in the city.
@@ -227,8 +216,8 @@ function paintTreeWells(c,detail) {
   if(detail)for(const [start,n,r] of freshTrees){
     let x=0,z=0;
     for(let k=0;k<n;k++){
-      x+=fronts[start+k*18]/n;
-      z+=fronts[start+k*18+2]/n
+      x+=fronts[start+k*12]/n;
+      z+=fronts[start+k*12+2]/n
     }
     if(abs(elevation(x,z)-fronts[start+1])>1.08) continue;
     const soil=r*2.67;

@@ -1,17 +1,36 @@
 # Algeciras Drive
 
-Open **Algeciras Drive.html** in a desktop browser with WebGL enabled. This portable file includes all code, city data, terrain, textures, fonts and license notices. You can move it to another folder or computer and play offline. The attribution links are optional.
+Open **Algeciras Drive.html** in a current browser. This portable file includes all code, city data, terrain, textures, fonts and license notices. You can move it to another folder or computer and play offline. The attribution links are optional. WebGL 2 enables 3D. A top-down Canvas 2D view starts automatically if WebGL 2 is unavailable.
 
-For development, **index.html** runs the same game from the separate source files. The game requires a current browser with DecompressionStream support and runs locally, including from a file URL. All runtime assets are included.
+For development, **index.html** runs the same game from the separate source files. The game runs locally, including from a file URL. Browsers without DecompressionStream can play in 2D on level ground with elevation readouts disabled. All runtime assets are included.
 
 ## Driving
 
 - W/S or ↑/↓ to accelerate, brake and reverse. A/D or ←/→ to steer.
-- Space for the handbrake. R centers the car on the nearest street.
-- Q/E or drag to look around. C cycles through four camera positions.
-- F freezes the car and toggles free flight. Move with WASD, climb with E, descend with Q, hold Shift for speed and drag or use the arrow keys to look around. Press 1, 2 or 3 for Reconquista, Plaza Alta or Mercado Torroja. H hides the flight readout. F or Escape returns to the parked car.
-- M opens the city map with 15 fast-travel stops. Scroll over the map to zoom and click inside the outline for free placement. Hover for distance and elevation. Right-click the minimap to teleport nearby without opening the full map. V toggles sound.
-- Esc pauses and lets you cycle between Auto, Low and High graphics. Low caps the rendering width at 960 pixels and reduces the scenery radius. It uses a smaller shadow map and sky reflections on the car. High also captures the nearby buildings and scenery in the bodywork and windows.
+- Hold Shift to accelerate with turbo. The boost gauge shows pressure. The six-speed automatic gearbox downshifts under braking. X requests an earlier downshift when it is safe for the engine. Hard shifts and lifting off at high revs can produce a pop and flames at both tailpipes. V toggles the engine, turbo and road sound.
+- Space applies the handbrake. R centers the car on the nearest street.
+- Click the scene to capture the mouse. Move it to look around without dragging. Click again to center the driving camera. Esc releases the cursor. Dragging, Q/E and touch controls also work. C cycles through four driving views or changes zoom in 2D.
+- M opens the map with 15 fast-travel stops. Drag to pan, scroll to zoom, then select a destination and confirm it with Enter or the travel button. Right-click the minimap for a nearby jump. Opening the map releases the cursor.
+
+## On foot and in flight
+
+- Stop and press G or Enter, or tap the door icon. Use WASD to walk, Shift to run and the mouse or arrow keys to look around. In 3D, C switches between eye level and third person. The car stays parked, including when you travel on the map. Follow the arrow and use G nearby to get back in, or press R to return from anywhere.
+- In 3D, F starts free flight. Use WASD, E to climb, Q to descend, Shift for speed and the mouse or arrows to look around. Press 1, 2 or 3 for Reconquista, Plaza Alta or Mercado Torroja. H hides the flight display. M and the minimap move the camera while keeping you in flight.
+- Press F again to start driving below the camera, facing the direction you are looking. The game checks for a clear landing within 75 m. If there is no safe spot, stay in flight and use M to move back over land.
+
+## Graphics and performance
+
+Press P or Esc to pause. Choose a graphics mode in the pause menu. The browser remembers the choice when local storage is available.
+
+- **Auto** starts from a hardware estimate and adapts resolution and scenery to sustained frame times. Manual modes stay fixed.
+- **High** keeps the full scenery radius, 2048-pixel shadows, local reflections on the paint and glass, and bay reflections. The long edge is capped at 1720 pixels.
+- **Low** uses a 960-pixel cap, a shorter scenery radius, smaller shadows and sky reflections.
+- **Lite** uses a 640-pixel cap, nine nearby tiles, simpler materials and contact shadows.
+- **2D** uses a cached overhead map with the same driving, walking, terrain and travel controls. Starting directly in 2D skips the 3D engine, photography and extra scenery, including procedural parked vehicles. The portable file still contains those assets so you can switch to 3D offline.
+
+The loading screen uses a muted local video of in-game camera orbits around the Punta Carnero lighthouse, Plaza Alta and Mercado Torroja. It plays before the city is built and stops as soon as the foreground is ready. Reduced motion uses a still image.
+
+The renderer sleeps when the scene settles, when menus are open and when the page is hidden. To measure moving frame times locally with Python, Playwright and Chrome, run `python benchmark.py`. Use `--short` for three shorter routes, `--quality high` for a single preset or `--standalone` for the portable build. Run `python smoke.py` for the control, terrain, audio and graphics checks.
 
 You can leave the streets and drive over beaches, squares, parks and hillsides. The map selects the nearest clear patch when a click falls inside a building. The coastline, municipal boundary, buildings and parked vehicles have collision geometry. Small decorative features such as plants and street furniture are passable.
 

@@ -28,6 +28,7 @@ const portFinish = new T.ShaderMaterial({
 const harbour = new T.Group();
 function settleBerth() {
   const part=mesh(portFinish);
+  partitionScenery(part,part.geometry,310);
   part.layers.enable(1);
   harbour.add(part)
 }
@@ -300,6 +301,7 @@ const ocean = new T.Mesh(waterGrid,new T.ShaderMaterial({
     }`
 }));
 ocean.rotation.x=-PI/2;
+ocean.renderOrder=3;
 scene.add(ocean);
 
 let lastBayPitch = Infinity;

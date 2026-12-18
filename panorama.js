@@ -86,7 +86,7 @@ function landscape(far) {
 const hillMaterial=landscape(false);
 const horizon=new T.Mesh(panoramaLevels[1],landscape(true));
 horizon.frustumCulled=false;
-horizon.renderOrder=-3;
+horizon.renderOrder=4;
 scene.add(horizon);
 
 function setPanorama(x,z,outer) {
@@ -156,7 +156,7 @@ function makeOutline() {
       varying vec2 info;
       void main(){
         vec2 d=abs(anchor.xy-region.xy);
-        float side=region.z<750.?300.:420.;
+        float side=region.z<600.?180.:region.z<750.?300.:420.;
         if(max(d.x,d.y)<side){
           gl_Position=vec4(3.,3.,3.,1.);
           return;
@@ -190,3 +190,58 @@ function makeOutline() {
 }
 const cityOutline=makeOutline();
 scene.add(cityOutline);
+
+// The skyline wraps around the whole city. Sort its indices just once,
+// keeping the reduced-detail prefix intact. A view can then skip invisible
+// sectors without copying or uploading any vertex/index data each frame.
+function partitionScenery(mesh,geometry,size,split=0) {
+  const points=geometry.attributes.position.array, indices=geometry.index.array;
+  const sectors=new Map(), vertex=new T.Vector3();
+  for (let i=0;i<indices.length;i+=3) {
+    const first=3*indices[i];
+    const id=key(points[first],points[first+2],size)+(i<split ? -10000000 : 0);
+    let sector=sectors.get(id);
+    if (!sector) {
+      sector={id,box:new T.Box3(),order:[]};
+      sectors.set(id,sector)
+    }
+    for (let j=i;j<i+3;j++) {
+      sector.box.expandByPoint(vertex.fromArray(points,3*indices[j]));
+      sector.order.push(indices[j])
+    }
+  }
+  let start=0;
+  const sorted=[...sectors.values()].sort((a,b)=>a.id-b.id);
+  for (const sector of sorted) {
+    const {box,order}=sector;
+    indices.set(order,start);
+    sector.start=start;
+    sector.count=order.length;
+    start+=order.length;
+    sector.order=null;
+    // Include both the near terrain skirt and the shader's apparent
+    // curvature displacement out to the 78.5 km far plane.
+    box.min.y-=mesh===horizon ? 940 : 50;
+    sector.range={start:sector.start,count:sector.count,materialIndex:0}
+  }
+  geometry.userData.sectors=sorted;
+  mesh.frustumCulled=false;
+  if (!Array.isArray(mesh.material)) mesh.material=[mesh.material]
+}
+function selectScenery(geometry,frustum) {
+  const groups=geometry.groups;
+  let last=null;
+  groups.length=0;
+  for (const sector of geometry.userData.sectors) {
+    if (sector.start>=geometry.drawRange.count) break;
+    if (!frustum.intersectsBox(sector.box)) continue;
+    if (last && last.start+last.count===sector.start) last.count+=sector.count;
+    else {
+      last=sector.range;
+      last.count=sector.count;
+      groups.push(last)
+    }
+  }
+}
+for (const geometry of panoramaLevels) partitionScenery(horizon,geometry,4200);
+partitionScenery(cityOutline,cityOutline.geometry,650,cityOutline.userData.reduced);
