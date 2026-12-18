@@ -7,7 +7,7 @@ For development, **index.html** runs the same game from the separate source file
 ## Driving
 
 - W/S or ↑/↓ to accelerate, brake and reverse. A/D or ←/→ to steer.
-- Hold Shift to accelerate with turbo. The boost gauge shows pressure. The six-speed automatic gearbox downshifts under braking. X requests an earlier downshift when it is safe for the engine. Hard shifts and lifting off at high revs can produce a pop and flames at both tailpipes. V toggles the engine, turbo and road sound.
+- Hold Shift to accelerate with turbo. The boost gauge shows pressure. The six-speed automatic gearbox downshifts under braking. X requests an earlier downshift when it is safe for the engine. Hard shifts and lifting off at high revs can produce a pop and flames at both tailpipes. While the turbo is charging, a blue jet burns from the centre nozzle. V toggles the engine, turbo and road sound.
 - Space applies the handbrake. R centers the car on the nearest street.
 - Click the scene to capture the mouse. Move it to look around without dragging. Click again to center the driving camera. Esc releases the cursor. Dragging, Q/E and touch controls also work. C cycles through four driving views or changes zoom in 2D.
 - M opens the map with 15 fast-travel stops. Drag to pan, scroll to zoom, then select a destination and confirm it with Enter or the travel button. Right-click the minimap for a nearby jump. Opening the map releases the cursor.

@@ -255,6 +255,9 @@ function render() {
   } else if (!driverCamera()) chaseCamera(altitude);
   exhaustFlames.visible=!walker && view<2 && flameTime>0;
   exhaustFlames.material.uniforms.burst.value.set(flameTime,flameStrength);
+  turboJet.visible=!walker && view<2 && boost>.01;
+  turboJet.material.uniforms.charge.value=boost;
+  turboJet.material.uniforms.clock.value=performance.now()/1000%600;
   sky.position.copy(camera.position);
   updateLight(px,pz,groundHeight);
   updateBay(px,pz,walker?.yaw ?? camAngle);
@@ -717,7 +720,7 @@ function frame(now) {
       hud();
       hudTime=now
     }
-    if (force || walker || flameActive || flameTime || oldX!==x || oldZ!==z || oldAngle!==camAngle ||
+    if (force || walker || flameActive || flameTime || boost || oldX!==x || oldZ!==z || oldAngle!==camAngle ||
       oldSpeed!==speed || oldSteer!==steer || oldBrake!==braking || (!flat && (queue.length || lastChunk==null || face<6))) render()
   }
   updateSound();

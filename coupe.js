@@ -378,6 +378,7 @@ for (const end of [-1,1]) {
     // Diffuser, strakes and rolled twin outlet rims.
     for (const [a,b] of [[.135,.207],[.207,.276],[.276,.327]]) band(-.965,.965,a,b,carbon,.021,42);
     for (let i=-3;i<=3;i++) {
+      if (!i) continue;
       const u=i*.119, r=.061+.022*(1-abs(i)/3);
       panelGrid([-.011,.011].map(t=>[point(u+t,.128,-.06),point(u+t,.107,r),
         point(u+t,.221,r*.54),point(u+t,.277,.024)]),0x383c3d)
@@ -390,6 +391,18 @@ for (const end of [-1,1]) {
       panelGrid(slices(30,t=>[pipe(t*2*PI,1.08,2.063),pipe(t*2*PI,1,2.223),
         pipe(t*2*PI,.91,2.229),pipe(t*2*PI,.78,2.218)]),alloy);
       panelGrid(slices(30,t=>[pipe(t*2*PI,.79,2.22),pipe(t*2*PI,0,2.183)]),0x070b0e)
+    }
+    // Centre turbo thruster in place of the middle strake: a deep flared
+    // nozzle with a ribbed lip. Its jet is drawn by makeTurboJet().
+    const nozzle=(a,r,d)=>[.086*r*cos(a),.214+.063*r*sin(a),d];
+    panelGrid(slices(32,t=>[nozzle(t*2*PI,1.16,2.12),nozzle(t*2*PI,1.08,2.252),
+      nozzle(t*2*PI,.97,2.262),nozzle(t*2*PI,.86,2.25)]),alloy);
+    panelGrid(slices(32,t=>[nozzle(t*2*PI,.86,2.25),nozzle(t*2*PI,.72,2.2),
+      nozzle(t*2*PI,.4,2.17),nozzle(t*2*PI,0,2.165)]),0x070b0e);
+    for (let i=0;i<8;i++) {
+      const a=i*PI/4;
+      panelGrid([[nozzle(a-.07,.99,2.264),nozzle(a+.07,.99,2.264)],
+        [nozzle(a-.07,.76,2.206),nozzle(a+.07,.76,2.206)]],carbon)
     }
   } else {
     const lower=t=>.176+.02*(2*t-1)**2, upper=t=>.415-.047*(2*t-1)**4;
@@ -649,3 +662,68 @@ function makeExhaustFlames() {
   return jets
 }
 const exhaustFlames=makeExhaustFlames();
+
+// The turbo jet: a blue-white core with shock diamonds and a violet sheath,
+// plus a glowing disc that lights the nozzle throat while the turbo spools.
+function makeTurboJet() {
+  const points=[],params=[],indices=[];
+  for (const layer of [0,1]) for (let j=0;j<=14;j++) for (let i=0;i<=12;i++) {
+    const k=points.length/3;
+    points.push(cos(i*PI/6),sin(i*PI/6),j/14);
+    params.push(layer,0);
+    if (i && j) indices.push(k-14,k-13,k,k-14,k,k-1)
+  }
+  const disc=points.length/3;
+  points.push(0,0,0);
+  params.push(0,1);
+  for (let i=0;i<=12;i++) {
+    points.push(cos(i*PI/6),sin(i*PI/6),0);
+    params.push(0,1);
+    if (i) indices.push(disc,disc+i,disc+i+1)
+  }
+  const g=new T.BufferGeometry();
+  g.setAttribute('position',new T.Float32BufferAttribute(points,3));
+  g.setAttribute('uv',new T.Float32BufferAttribute(params,2));
+  g.setIndex(indices);
+  const mat=new T.ShaderMaterial({
+    transparent:true,blending:T.AdditiveBlending,depthWrite:false,side:T.DoubleSide,
+    uniforms:{charge:{value:0},clock:{value:0}},
+    vertexShader:`
+      uniform float charge,clock;
+      varying vec3 jet;
+      void main(){
+        float sheath=uv.x,throat=uv.y,t=position.z;
+        float flicker=sin(clock*61.+t*17.+position.x*5.)*.5+sin(clock*37.+position.y*9.)*.5;
+        float radius=throat>.5 ? .72 :
+          (1.-t*.82)*(1.+sheath*.55)*(.82+.18*sin(t*25.-clock*40.))*(1.+flicker*.08);
+        float length=charge*(1.5+.8*charge+.15*flicker)*(1.+sheath*.3);
+        vec3 p=vec3(0.,.214,2.205+throat*.01);
+        p.xy+=position.xy*vec2(.088,.064)*radius;
+        p.z+=t*length;
+        p.y+=t*t*.03*sin(clock*23.);
+        jet=vec3(t,sheath,throat);
+        gl_Position=projectionMatrix*modelViewMatrix*vec4(p,1.);
+      }`,
+    fragmentShader:`
+      uniform float charge,clock;
+      varying vec3 jet;
+      void main(){
+        float t=jet.x;
+        if (jet.z>.5) {
+          gl_FragColor=vec4(vec3(.35,.7,1.)*charge*(.9+.1*sin(clock*90.)),1.);
+          return;
+        }
+        float diamonds=.55+.45*pow(abs(cos(t*16.-clock*8.)),6.);
+        vec3 core=mix(vec3(.85,.95,1.),vec3(.2,.55,1.),smoothstep(0.,.5,t));
+        vec3 rgb=mix(core*diamonds,vec3(.55,.2,1.),jet.y);
+        float a=charge*(1.-smoothstep(.35,1.,t))*mix(.85,.32,jet.y);
+        gl_FragColor=vec4(rgb,a);
+      }`
+  });
+  mat.forceSinglePass=true;
+  const mesh=new T.Mesh(g,mat);
+  mesh.frustumCulled=mesh.visible=false;
+  car.add(mesh);
+  return mesh
+}
+const turboJet=makeTurboJet();

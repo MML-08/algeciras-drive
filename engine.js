@@ -138,7 +138,13 @@ function updateSound() {
     motor.output.setTargetAtTime(active ? .53 : 0,t,.025);
     clearTimeout(motor.sleep);
     if (active) audio.resume();
-    else motor.sleep=setTimeout(()=>audio.suspend(),250)
+    // Under load the audio clock can lag the 250 ms timer; finish the fade
+    // explicitly so the gain never freezes part-way when the context sleeps.
+    else motor.sleep=setTimeout(()=>{
+      motor.output.cancelScheduledValues(0);
+      motor.output.value=0;
+      audio.suspend()
+    },250)
   }
   if (!active) return;
   const ramp=(param,value,time=.045)=>param.setTargetAtTime(value,t,time);

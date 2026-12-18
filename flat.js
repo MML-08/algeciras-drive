@@ -170,6 +170,17 @@ function drawFlat() {
       c.fill()
     }
   }
+  if (boost>.01) {
+    const length=boost*(1.5+.25*sin(performance.now()*.06));
+    for (const [factor,color] of [[1,'#7a3cff'],[.75,'#3f8cff'],[.4,'#e6f4ff']]) {
+      c.fillStyle=color;
+      c.beginPath();
+      c.moveTo(-.13*factor,2.22);
+      c.lineTo(0,2.22+length*factor);
+      c.lineTo(.13*factor,2.22);
+      c.fill()
+    }
+  }
   c.restore();
   if (walker) {
     c.translate(X,Z);
