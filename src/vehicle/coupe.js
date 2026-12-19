@@ -601,7 +601,8 @@ function registration() {
   const g=new T.BufferGeometry();
   const p=[],uv=[];
   for (const end of [-1,1]) {
-    const y=end>0 ? .497 : .35, z=end>0 ? 2.248 : -2.287;
+    // Clear of the plinth so the two never fight over the same depth.
+    const y=end>0 ? .497 : .35, z=end>0 ? 2.256 : -2.295;
     for (const [u,v] of [[0,0],[1,0],[1,1],[0,1]]) {
       p.push(end*(u-.5)*.535,y+(v-.5)*.117,z);
       uv.push(u,v)
@@ -610,7 +611,7 @@ function registration() {
   g.setAttribute('position',new T.Float32BufferAttribute(p,3));
   g.setAttribute('uv',new T.Float32BufferAttribute(uv,2));
   g.setIndex([0,1,2,0,2,3,4,5,6,4,6,7]);
-  const tag=new T.Mesh(g,new T.MeshBasicMaterial({map}));
+  const tag=new T.Mesh(g,new T.MeshBasicMaterial({map,polygonOffset:true,polygonOffsetFactor:-2,polygonOffsetUnits:-4}));
   car.add(tag);
   return tag
 }

@@ -154,7 +154,8 @@ function updateSound() {
   if (!active) return;
   const ramp=(param,value,time=.045)=>param.setTargetAtTime(value,t,time);
   const {exhaust,intake,wind,road,turbo}=motor;
-  const v=abs(hub.speed)/turboSpeed, rev=rpm/7500;
+  // Flights pass any top speed; keep the wind and road noise in range.
+  const v=min(1.3,abs(hub.speed)/turboSpeed), rev=rpm/7500;
   const cabin=!flat && hub.view===2;
   const pitch=rpm/120;
   ramp(exhaust.oscillator.frequency,pitch,.052);
