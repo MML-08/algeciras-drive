@@ -658,6 +658,7 @@ function render() {
     // wheels with the detailed car's; the cockpit keeps the detailed cabin.
     const outside=!!hub.walker || view<2;
     hub.carSkin.visible=outside;
+    for (const part of hub.carSkin.userData.rider || []) part.visible=!hub.walker;
     if (outside) for (const part of hub.coupeParts) part.visible=false;
     const front=hub.wheels.find(w=>w.position.z<0), rear=hub.wheels.find(w=>w.position.z>=0);
     for (const w of hub.carSkin.userData.wheels) {
@@ -687,7 +688,8 @@ function render() {
   hub.updateBay(px,pz,hub.walker?.yaw ?? camAngle);
   if (!hub.walker || (x-px)**2+(z-pz)**2<120**2) hub.reflectSurroundings();
   else hub.resetProbe();
-  hub.renderer.render(hub.scene, hub.camera)
+  hub.renderer.render(hub.scene, hub.camera);
+  hub.drawHands?.()
 }
 
 function chaseCamera(altitude) {
@@ -857,11 +859,12 @@ function gps(big = false) {
     })
   }
   if (!big && !hub.flat && hub.action) {
-    for (const marker of [...hub.action.shops,...hub.action.patrols]) {
+    const goal=hub.action.career.destination();
+    for (const marker of [...hub.action.shops,...hub.action.patrols,...(goal?[goal]:[])]) {
       const location=marker.officer?.hp?marker.officer:marker;
       c.beginPath();
       c.arc(location.x,location.z,10/scale,0,2*PI);
-      c.fillStyle=marker.name ? '#f3bb47' : marker.barricade.visible?'#ef3428':'#216aff';
+      c.fillStyle=marker===goal?'#22ffba':marker.name ? '#f3bb47' : marker.barricade.visible?'#ef3428':'#216aff';
       c.fill();
       c.lineWidth=3/scale;
       c.strokeStyle=marker.name ? '#42281b' : '#ff5269';
@@ -1013,7 +1016,7 @@ function updateControls() {
   bindings.push(['F or Enter',hub.walker ? 'Get back in near the car' : 'Get out when stopped'],['C',hub.flat ? 'Change zoom' : 'Change camera']);
   if ($('game').requestPointerLock) bindings.push(['Click / Esc','Capture / release mouse']);
   if (!hub.flat) bindings.push(['G','Free flight']);
-  if (!hub.flat) bindings.push(['K','Gate, entrance or purchase'],['L','Rob shop at counter']);
+  if (!hub.flat) bindings.push(['K','Interact / engine upgrade'],['L','Robbery / brake upgrade'],['H','Crouch behind cover']);
   bindings.push(['M','Map &amp; fast travel'],['V','Toggle engine sound']);
   $('bindings').innerHTML=bindings.map(([hotkey,label])=>'<b>'+hotkey+'</b><span>'+label+'</span>').join('');
   miniX=undefined
@@ -1030,7 +1033,7 @@ function closeMenu() {
 }
 
 function menu(m) {
-  if (m==='map' && hub.action?.locked) return teleportNotice('Sal de casa o termina la acción antes de viajar');
+  if (m==='map' && hub.action?.locked) return teleportNotice('Termina la misión o sal al exterior antes de viajar');
   if (opening || loading3D) return;
   if (mode === m) {
     closeMenu();
@@ -1074,9 +1077,18 @@ $('cameraView').onclick=changeCamera;
 window.onkeydown = e => {
   if (opening) return;
   const k=e.key.toLowerCase();
+  if(mode==='career') {
+    if(k==='i' || k==='escape') {e.preventDefault();if(!e.repeat) hub.action.career.close()}
+    return;
+  }
   if (e.ctrlKey || e.metaKey || e.altKey) return;
+  if(!mode && !e.repeat && k==='i') return hub.action?.career.open();
   if (!mode && !e.repeat && k==='k') return hub.action?.interact();
-  if (!mode && !e.repeat && k==='l') return hub.action?.rob();
+  if (!mode && !e.repeat && k==='l') return hub.action?.secondary();
+  if (!mode && !e.repeat && k==='h' && hub.walker && !hub.flat && !hub.action?.interior.position) {
+    hub.walker.crouched=!hub.walker.crouched;
+    return invalidate();
+  }
   if (!mode && hub.action?.interior.position && ['tab','j',' ','x','c','f','r','enter'].includes(k)) return;
   if (!mode && k==='r' && hub.action?.locked) return;
   if ((k===' ' || k.startsWith('arrow')) && mode!=='pause') e.preventDefault();
@@ -1172,9 +1184,14 @@ document.querySelectorAll('[data-key]').forEach(b => {
 });
 
 let pedsBusy=false, frameId=0, last=0, hudTime=-100, dirty=true;
+let careerTime=0;
+// Keep the clock running when a stationary scene has no frames to draw.
+setInterval(()=>{
+  if(!frameId && !mode && !opening && !document.hidden && !hub.flat) wake();
+},500);
 function stopFrames() {
   cancelAnimationFrame(frameId);
-  frameId=last=0;
+  frameId=last=careerTime=0;
   resetSamples();
   updateSound()
 }
@@ -1190,6 +1207,8 @@ function frame(now) {
   frameId=0;
   if (document.hidden || !playing()) return;
   const ms=last ? now-last : 1000/60;
+  const activeSeconds=careerTime && !opening ? Math.max(0,(now-careerTime)/1000) : 0;
+  careerTime=now;
   if (last) sampleFrame(ms);
   last=now;
   let dt=min(.1,ms/1000);
@@ -1197,6 +1216,7 @@ function frame(now) {
   dirty=false;
   let moving=false;
   if (flight) {
+    hub.action?.career.tick(activeSeconds);
     fly(dt,now,force);
     moving=!!(keys.w || keys.s || keys.a || keys.d || keys.e || keys.q || keys.arrowleft ||
       keys.arrowright || keys.arrowup || keys.arrowdown)
@@ -1212,7 +1232,7 @@ function frame(now) {
       else drive(step,dt<=step);
       dt-=step
     }
-    const active=hub.action?.tick(frameDt);
+    const active=hub.action?.tick(frameDt,activeSeconds);
     pedsBusy=(!hub.action?.interior.position && updatePeds(frameDt)) || !!active;
     const traffic=!!hub.updateTraffic?.(frameDt);
     if (hub.walker) near=roadName(hub.walker.x,hub.walker.z,hub.walker.track);
@@ -1260,7 +1280,9 @@ const places = [
   ['A-7 · Nudo Sur',-1714,2450,.5],
   ['Núcleo 4 · Trucha', -162, 2500.4, -1.502, -1.502],
   ['Estanco 17 · Cuatro Vientos', -706.5, 790.6, 1.14, 2.71],
-  ['Don Caramelo · Capitán Ontañón', -738.5, -553.8, -.177, 1.394]
+  ['Don Caramelo · Capitán Ontañón', -738.5, -553.8, -.177, 1.394],
+  ['Taller · Algerueda', -2728.6, 1778.65, 1.098, 1.098],
+  ['Puerta Europa', -2090.4, -467.3, -.75, -.75]
 ];
 places.forEach(([n, X, Z, a, look], i) => {
   let b = document.createElement('button');

@@ -3,13 +3,16 @@ import { nearest, junctions } from '../core/network.js';
 import { elevation } from '../core/terrain.js';
 import { T, scene } from '../scene/world.js';
 import { streetKinds, makeSkin } from '../scene/streetcars.js';
-import { freeSpot, resolveMove } from '../core/roam.js';
+import { coverBetween, freeSpot, resolveMove } from '../core/roam.js';
+import { pistol } from '../scene/sfx.js';
 import { officerModel } from '../scene/officer.js';
 
 const distance=(a,b)=>Math.hypot(a.x-b.x,a.z-b.z);
 const player=()=>hub.walker||hub;
 const pool=[], patrols=[];
 let stars=0, clock=0, escalation=0, escape=0, arrest=0, gunfire=0;
+let health=100,covered=false,nextDamage=0,hiddenFor=0;
+let lastLevel=0;
 function patrolModel() {
   const group=new T.Group();
   function part(x,y,z,w,h,d,color) {
@@ -145,18 +148,49 @@ function reportShot() {
 function dismount(c) {
   const spot=freeSpot(c.x+1.65*Math.cos(c.group.rotation.y),c.z-1.65*Math.sin(c.group.rotation.y),0,true);
   if(!spot) return;
-  c.officer={x:spot.x,z:spot.z,y:elevation(spot.x,spot.z),hp:2,phase:0,down:0,unit:c};
+  c.officer={x:spot.x,z:spot.z,y:elevation(spot.x,spot.z),hp:2,armor:2,phase:0,down:0,unit:c,
+    sight:0,shot:0,flash:0};
+  c.agent.aim(false,false);
   c.agent.group.visible=true;
   c.agent.group.rotation.set(0,0,0);
 }
 function damage(n,amount) {
   if(!n?.hp) return;
-  n.hp=Math.max(0,n.hp-amount);
+  const absorbed=Math.min(n.armor,amount);
+  n.armor-=absorbed;
+  n.hp=Math.max(0,n.hp-amount+absorbed);
   if(!n.hp) {
     n.unit.disabled=8;
+    hub.action?.career.crime(5);
     arrest=0;
     alert(stars+1);
   }
+}
+// Cars that move are not in the static obstacle grid. Intersect the ray
+// with their oriented horizontal bounds and check the height at entry.
+function carCover(from,to,x,z,yaw) {
+  const u=Math.cos(yaw),v=Math.sin(yaw);
+  const a=from.x-x,b=from.z-z,dx=to.x-from.x,dz=to.z-from.z;
+  let start=0,end=1;
+  for(const [offset,delta,half] of [[a*u+b*v,dx*u+dz*v,1],[b*u-a*v,dz*u-dx*v,2.2]]) {
+    if(Math.abs(delta)<1e-6) {
+      if(Math.abs(offset)>half) return false;
+      continue;
+    }
+    const near=(-half-offset)/delta,far=(half-offset)/delta;
+    start=Math.max(start,Math.min(near,far));
+    end=Math.min(end,Math.max(near,far));
+    if(start>end) return false;
+  }
+  return Math.min(from.y+(to.y-from.y)*start,from.y+(to.y-from.y)*end)<elevation(x,z)+1.4;
+}
+function obscured(n,p) {
+  const from={x:n.x,y:n.y+1.4,z:n.z};
+  const to={x:p.x,y:(p.y??elevation(p.x,p.z))+(p.crouched ? .73 : 1.55),z:p.z};
+  if(coverBetween(from,to) || carCover(from,to,hub.x,hub.z,hub.angle)) return true;
+  for(const c of patrols) if(carCover(from,to,c.x,c.z,-c.group.rotation.y)) return true;
+  for(const c of hub.trafficCars||[]) if(carCover(from,to,c.x,c.z,c.a)) return true;
+  return false;
 }
 function targetAt(x,y,z) {
   for(const c of patrols) {
@@ -167,6 +201,7 @@ function targetAt(x,y,z) {
 function walk(c,p,dt) {
   const n=c.officer, group=c.agent.group;
   if(!n.hp) {
+    c.agent.aim(false,false);
     n.down=Math.min(1,n.down+dt*3);
     group.rotation.x=-n.down*Math.PI/2;
     group.position.y=n.y+.18*n.down;
@@ -178,11 +213,26 @@ function walk(c,p,dt) {
     damage(n,2); return Infinity;
   }
   const yaw=Math.atan2(p.x-n.x,n.z-p.z);
-  const step=Math.min(Math.max(0,d-1.1),(4.1+stars*.46)*dt);
+  n.blocked=!!hub.walker && d<40 && obscured(n,p);
+  const aim=hub.walker && stars>=2 && d<27 && d>2 && !n.blocked;
+  n.sight=aim?n.sight+dt:0;
+  n.shot=Math.max(0,n.shot-dt);
+  n.flash=Math.max(0,n.flash-dt);
+  if(aim && n.sight>.95 && !n.shot) {
+    n.shot=2.2-stars*.18;
+    n.flash=.11;
+    pistol();
+    if(clock>=nextDamage) {
+      health=Math.max(0,health-10-stars);
+      nextDamage=clock+.65;
+    }
+  }
+  const step=Math.min(Math.max(0,d-1.1),(aim?1.05:4.1+stars*.46)*dt);
   if(step>.001) {
     for(const turn of [0,.82*c.lane,-.82*c.lane,1.52*c.lane]) {
       const spot=resolveMove(n.x+step*Math.sin(yaw+turn),n.z-step*Math.cos(yaw+turn),0,false,true);
       if(!spot || distance(n,spot)<step*.45) continue;
+      if(hub.walker && !hub.outsideCoupe(spot.x,spot.z)) continue;
       n.x=spot.x;n.z=spot.z;
       n.phase+=step*3.4;
       break;
@@ -190,6 +240,7 @@ function walk(c,p,dt) {
   }
   n.y=elevation(n.x,n.z);
   c.agent.stride(step>.001?n.phase:0);
+  c.agent.aim(!!aim,n.flash>0);
   group.position.set(n.x,n.y,n.z);
   group.rotation.y=-yaw;
   return distance(n,p);
@@ -246,7 +297,7 @@ function update(dt,p) {
       c.target=(c.role==='intercept' && distance(c,p)>18?intercept:route)(c);
     refresh=.65;
   }
-  let nearest=Infinity, caught=false;
+  let nearest=Infinity, caught=false, blocked=0, exposed=0;
   for(let i=0;i<patrols.length;i++) {
     const c=patrols[i];
     c.age+=dt;
@@ -264,7 +315,11 @@ function update(dt,p) {
     if(c.officer) {
       const gap=walk(c,p,dt);
       nearest=Math.min(nearest,gap);
-      if(gap<(hub.walker?1.95:3.1) && (hub.walker || Math.abs(hub.speed)<2) && !hub.airborne) caught=true;
+      if(gap<40) {
+        if(c.officer.blocked) blocked++;
+        else exposed++;
+      }
+      if(!c.officer.blocked && gap<(hub.walker?1.95:3.1) && (hub.walker || Math.abs(hub.speed)<2) && !hub.airborne) caught=true;
       if(!hub.walker && c.officer.hp && gap>30) {
         c.agent.group.visible=false;
         c.officer=null;
@@ -274,16 +329,22 @@ function update(dt,p) {
     c.group.position.set(c.x,elevation(c.x,c.z)+.05,c.z);
     c.lamps.forEach((lamp,j)=>lamp.visible=(Math.floor(clock*7)+j)%2===0);
   }
-  arrest=caught?arrest+dt:0;
+  covered=blocked>0 && !exposed;
+  hiddenFor=covered && hub.walker?.crouched?hiddenFor+dt:0;
+  arrest=health===0?3:caught?arrest+dt:0;
   escape=nearest>90?escape+dt:0;
-  if(arrest>=3 || escape>=7+stars) {
+  if(arrest>=3 || escape>=7+stars || hiddenFor>=9+stars) {
     const result=arrest>=3?'arrest':'escape';
+    lastLevel=stars;
     for(const c of patrols) c.group.visible=c.agent.group.visible=c.barricade.visible=false;
     patrols.length=0;
     arrest=escape=stars=gunfire=0;
+    health=100;covered=false;hiddenFor=nextDamage=0;
     return result;
   }
-  return arrest?'Detención en '+Math.ceil(3-arrest)+' s':escape?'Escapa en '+Math.ceil(7+stars-escape)+' s':
+  return arrest?'Detención en '+Math.ceil(3-arrest)+' s':hiddenFor?'Oculto · '+Math.ceil(9+stars-hiddenFor)+' s':escape?'Escapa en '+Math.ceil(7+stars-escape)+' s':
     Math.round(nearest)+' m · '+patrols.length+' patrullas'+(patrols.some(c=>c.barricade.visible)?' · Control':'');
 }
-export const police={patrols,reportShot,alert,update,contact,targetAt,damage,get stars(){return stars}};
+export const police={patrols,reportShot,alert,update,contact,targetAt,damage,obscured,
+  get lastLevel(){return lastLevel},
+  get health(){return health},get covered(){return covered},get stars(){return stars}};

@@ -1,4 +1,6 @@
 import { hub } from '../core/hub.js';
+import { workshop } from '../districts/workshop.js';
+import { career } from './career.js';
 import { police } from './police.js';
 import { home, shops } from '../districts/nucleo.js';
 import { interior } from '../districts/interior.js';
@@ -26,7 +28,16 @@ try {
 function save() {
   try {localStorage.setItem(storageKey,JSON.stringify(wallet))} catch {}
 }
-let till=null,elapsed=0,loot=0;
+let till=null,elapsed=0,loot=0,conversation=0,clock=0;
+const motor={perk:'motor',item:'Motor',price:220};
+const brakes={perk:'brakes',item:'Frenos',price:180};
+function serviceReady() {
+  return !hub.walker && !hub.airborne && !police.stars && Math.abs(hub.speed)<.5 && workshop(hub)==='bay';
+}
+function serviceLabel(key,s) {
+  const level=wallet[s.perk];
+  return key+' · '+s.item+' '+level+'/3 · '+(level===3?'Máximo':s.price+' €');
+}
 const {patrols}=police;
 const player=()=>hub.walker||hub;
 const distance=(a,b)=>Math.hypot(a.x-b.x,a.z-b.z);
@@ -34,13 +45,13 @@ const text=(el,value)=>{
   el.hidden=!value;
   if(el.textContent!==value) el.textContent=value;
 };
-const robbery=document.createElement('button');
-robbery.style.cssText=prompt.style.cssText;
-robbery.style.bottom='calc(17% + 50px)';
-robbery.style.background='#842f39';
-robbery.textContent='L · Atracar';
-robbery.hidden=true;
-document.body.append(robbery);
+const alternate=document.createElement('button');
+alternate.style.cssText=prompt.style.cssText;
+alternate.style.bottom='calc(17% + 50px)';
+alternate.style.background='#842f39';
+alternate.textContent='L · Atracar';
+alternate.hidden=true;
+document.body.append(alternate);
 function buy(s) {
   if(wallet[s.perk]>=3) return;
   if(wallet.cash<s.price) return hub.teleportNotice('Faltan '+(s.price-wallet.cash)+' €');
@@ -49,21 +60,52 @@ function buy(s) {
   save();
   hub.teleportNotice(s.item+' · Nivel '+wallet[s.perk]+' instalado');
 }
-function rob() {
-  if(!interior.counter || hub.mode || hub.flat || till) return;
-  till=interior.shop;
-  elapsed=0;
+function secondary() {
+  if(hub.mode || hub.flat || hub.wheel) return;
+  if(career.jailed) career.switchTeam();
+  else if(serviceReady()) buy(brakes);
+  else if(interior.counter) {
+    till=till?null:interior.shop;
+    elapsed=conversation=0;
+  }
   hub.invalidate();
 }
-robbery.onclick=rob;
+alternate.onclick=secondary;
+function collect() {
+  career.crime(2);
+  loot=till.reward;
+  till.cooldown=90;
+  interior.leave();
+  police.alert(1);
+  hub.teleportNotice(till.name+' · +'+loot+' € · ¡Huye!');
+  till=null;
+}
+function dialogue() {
+  const candy=interior.shop.candy;
+  if(!till) return conversation>0 ?
+    (candy?'Hoy tenemos regaliz y nubes. ¿Qué te pongo?':'La prensa de hoy está junto a la entrada. ¿Algo más?'):
+    (candy?'¡Buenas! ¿Te preparo una bolsa?':'Buenos días. ¿En qué te ayudo?');
+  if(elapsed<1.6) return candy?'¡Espera! Por favor, tranquilo…':'¡Eh! No hagas nada. Tranquilo.';
+  if(elapsed<4.2) return candy?'Ya abro la caja. Dame un segundo…':'Estoy sacando el dinero. Un momento…';
+  return candy?'Toma la bolsa. Déjame en paz.':'Ahí lo tienes. Es todo lo que hay.';
+}
 function choice() {
-  if(till) return ['K · Cancelar atraco',()=>{till=null}];
+  const task=career.choice();
+  if(task) return task;
+  if(till) return elapsed>=4.2?['K · Recoger '+till.reward+' €',collect]:[];
   if(interior.position) {
     const s=interior.shop;
     if(interior.exit) return ['K · Salir',interior.leave];
-    if(interior.counter) return wallet[s.perk]>=3 ? [s.item+' · Nivel máximo'] :
-      ['K · '+s.item+' +'+(s.perk==='motor'?10:12)+'% · '+s.price+' €',()=>buy(s)];
+    if(interior.counter) return ['K · Hablar',()=>{conversation=3.5}];
     return s?['Acércate al mostrador']:[];
+  }
+  const garage=workshop(player());
+  if(garage) {
+    if(police.stars) return ['Pierde a la policía para usar el taller'];
+    if(hub.walker) return ['Algerueda · Entra con tu coche'];
+    if(garage!=='bay') return ['Algerueda · Aparca entre las columnas rojas'];
+    if(!serviceReady()) return ['Detén el coche para instalar mejoras'];
+    return [serviceLabel('K',motor),()=>buy(motor)];
   }
   const p=player(),[a,b]=home.local(p);
   if(hub.walker && Math.abs(a)<2.6 && b>0 && b<2.8)
@@ -76,7 +118,7 @@ function choice() {
   if(hub.walker && front>.45 && distance(p,s)<4.4) {
     if(police.stars) return ['Pierde a la policía para entrar'];
     if(s.cooldown>0) return [s.name+' · Cerrado '+Math.ceil(s.cooldown)+' s'];
-    return ['K · Entrar en '+s.name,()=>interior.enter(s)];
+    return ['K · Entrar en '+s.name,()=>{ conversation=0; hub.walker.crouched=false; interior.enter(s) }];
   }
   return [s.name+(hub.walker?' · Acércate a la puerta':' · F para bajar')];
 }
@@ -86,38 +128,42 @@ function interact() {
   hub.invalidate();
 }
 prompt.onclick=interact;
-function tick(dt) {
-  if(hub.flat) { prompt.hidden=status.hidden=robbery.hidden=true;return false }
+function tick(dt,realDt=dt) {
+  if(hub.flat) { prompt.hidden=status.hidden=alternate.hidden=true;return false }
+  career.tick(realDt);
   home.update(dt);
   for(const s of shops) s.cooldown=Math.max(0,s.cooldown-dt);
-  if(till) {
-    if(!interior.counter) {
-      till=null;
-      hub.teleportNotice('Atraco cancelado');
-    } else if((elapsed+=dt)>=3) {
-      loot=till.reward;
-      till.cooldown=90;
-      interior.leave();
-      police.alert(1);
-      hub.teleportNotice(till.name+' · +'+loot+' € · ¡Huye!');
-      till=null;
-    }
+  clock+=dt;
+  conversation=Math.max(0,conversation-dt);
+  if(till && !interior.counter) {
+    till=null;
+    hub.teleportNotice('Atraco cancelado');
+  }
+  if(till) elapsed+=dt;
+  if(interior.shop) {
+    const state=!till?'idle':elapsed<1.6?'startled':elapsed<4.2?'register':'handover';
+    interior.shop.room.animate(state,clock,elapsed);
   }
   const result=police.update(dt,player());
   if(result==='arrest' || result==='escape') {
     if(result==='escape') { wallet.cash+=loot;save() }
+    else career.arrest();
     hub.teleportNotice(result==='arrest'?'Detenido · Botín confiscado':'Has escapado · +'+loot+' €');
     loot=0;
   }
   const floor=interior.position;
   const balance='Saldo '+wallet.cash+' €';
   const wanted='★'.repeat(police.stars)+'☆'.repeat(5-police.stars)+' · '+result+(loot?' · Botín '+loot+' €':'');
-  text(status,till?'Atraco · '+Math.floor(elapsed/3*100)+' % · Quédate junto al mostrador':
-    police.stars?wanted:interior.shop?interior.shop.name+' · '+balance:
-    floor?(floor.y>1.6?'Planta alta · Escalera al fondo':'Planta baja · Escalera a la derecha'):wallet.cash?balance:'');
+  const stance=hub.walker?.crouched?'Agachado':'H · Agacharse';
+  const combat=police.stars && hub.walker?' · Vida '+police.health+' · '+(police.covered?'A cubierto':stance):'';
+  text(status,career.jailed?(career.state.team?'Fuga en equipo':'Fuga en solitario'):police.stars?wanted+combat:interior.counter?'«'+dialogue()+'»':
+    interior.shop?interior.shop.name+' · '+balance:
+    floor?(floor.y>1.6?'Planta alta · Escalera al fondo':'Planta baja · Escalera a la derecha'):
+    hub.walker?.crouched?'Agachado · H para levantarte':'');
   text(prompt,choice()[0]||'');
-  robbery.hidden=!interior.counter || !!till;
-  return !!(till || police.stars || home.busy);
+  alternate.style.background=serviceReady()?'#135350':'#842f39';
+  text(alternate,career.jailed && !career.state.stage?'L · Cambiar plan':serviceReady()?serviceLabel('L',brakes):interior.counter?(till?'L · Cancelar atraco':'L · Atracar'):'');
+  return !!(career.jailed || interior.shop || police.stars || home.busy);
 }
-hub.action={interact,rob,tick,interior,home,shops,patrols,police,wallet,get cash(){return wallet.cash},
-  get locked(){return !!(till || police.stars || interior.position)}};
+hub.action={interact,secondary,tick,interior,home,shops,patrols,police,wallet,career,save,get cash(){return wallet.cash},
+  get locked(){return !!(career.active || till || police.stars || interior.position)}};

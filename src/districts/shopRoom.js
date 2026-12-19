@@ -44,12 +44,106 @@ export function shopRoom(T, candy) {
   block(0, -3.05, 4.55, 1.2);
   box(1.33, 1.3, -3.08, .55, .27, .48, p.dark);
   box(1.33, 1.56, -3.19, .45, .29, .08, 0x38666b);
-  box(0, .94, -4.17, .62, 1.05, .39, p.trim);
-  box(0, 1.54, -4.17, .58, .25, .35, p.dark);
-  round.push({x: 0, y: 1.85, z: -4.17, color: 0xd6a184, sx: .22, sy: .26, sz: .22});
-  round.push({x: 0, y: 2.02, z: -4.19, color: 0x49332b, sx: .23, sy: .14, sz: .23});
   block(0, -4.17, .65, .42);
-  for (const x of [-1.4, -.7, .1]) {
+  // The clerk's local +Z faces the customer. Limb groups pivot at the joints.
+  const clerk = new T.Group();
+  clerk.position.set(0, 0, -4.17);
+  scene.add(clerk);
+  const materials = new Map();
+  function part(parent, geometry, color, x, y, z) {
+    if (!materials.has(color)) materials.set(color, new T.MeshStandardMaterial({color, roughness: .8}));
+    const mesh = new T.Mesh(geometry, materials.get(color));
+    mesh.position.set(x, y, z);
+    parent.add(mesh);
+    return mesh;
+  }
+  const cube = new T.BoxGeometry(1, 1, 1);
+  const oval = new T.SphereGeometry(1, 8, 6);
+  function cub(parent, color, x, y, z, w, h, d) {
+    const m = part(parent, cube, color, x, y, z);
+    m.scale.set(w, h, d);
+    return m;
+  }
+  function egg(parent, color, x, y, z, w, h, d) {
+    const m = part(parent, oval, color, x, y, z);
+    m.scale.set(w, h, d);
+    return m;
+  }
+  const skin = 0xd6a184, hair = candy ? 0x51332e : 0x38302d;
+  const uniform = candy ? 0x7bc7af : 0xead18c;
+  const apron = candy ? 0xd96d99 : 0x762939;
+  for (const x of [-.16, .16]) {
+    cub(clerk, 0x353942, x, .46, 0, .23, .79, .24);
+    cub(clerk, 0x29282a, x, .12, .07, .25, .19, .39);
+  }
+  egg(clerk, uniform, 0, 1.22, 0, .34, .43, .22);
+  cub(clerk, apron, 0, 1.16, .18, .46, .62, .08);
+  cub(clerk, apron, 0, .86, .08, .53, .2, .26);
+  cub(clerk, p.trim, .09, 1.37, .231, .14, .065, .018);
+  cub(clerk, p.dark, 0, 1.03, .231, .24, .12, .025);
+  egg(clerk, skin, 0, 1.57, 0, .11, .13, .11);
+  const head = new T.Group();
+  head.position.y = 1.62;
+  clerk.add(head);
+  egg(head, skin, 0, .2, .015, .225, .27, .205);
+  for (const x of [-.22, .22]) egg(head, skin, x, .2, .015, .048, .075, .047);
+  egg(head, hair, 0, .36, -.018, .235, .16, .22);
+  egg(head, hair, 0, .22, -.15, .205, .2, .1);
+  for (const x of [-.083, .083]) {
+    egg(head, 0x302a2a, x, .23, .193, .027, .036, .018);
+    cub(head, hair, x, .29, .191, .085, .022, .025);
+  }
+  egg(head, skin, 0, .17, .219, .046, .044, .049);
+  cub(head, 0x8c5148, 0, .105, .194, .083, .018, .018);
+  const arms = [];
+  for (const side of [-1, 1]) {
+    const shoulder = new T.Group();
+    shoulder.position.set(side * .31, 1.43, 0);
+    clerk.add(shoulder);
+    egg(shoulder, uniform, 0, -.13, 0, .13, .21, .14);
+    const elbow = new T.Group();
+    elbow.position.y = -.28;
+    shoulder.add(elbow);
+    egg(elbow, skin, 0, -.13, 0, .093, .2, .09);
+    egg(elbow, skin, 0, -.29, .015, .09, .11, .075);
+    arms.push({side, shoulder, elbow});
+  }
+  const bag = new T.Group();
+  clerk.add(bag);
+  cub(bag, 0xcaa16b, 0, 0, 0, .29, .34, .16);
+  cub(bag, 0xa57e4d, 0, .17, 0, .29, .035, .16);
+  for (const x of [-.085, .085]) cub(bag, 0xcaa16b, x, .22, 0, .035, .1, .035);
+  cub(bag, 0xcaa16b, 0, .27, 0, .2, .035, .035);
+  function animate(state, seconds, elapsed=0) {
+    const t = seconds || 0;
+    const reach=state==='register'?Math.min(1,(elapsed-1.6)*2,(4.2-elapsed)*2):0;
+    clerk.position.x=Math.max(0,reach)*.94;
+    clerk.rotation.y=Math.max(0,reach)*.45;
+    head.rotation.set(0, Math.sin(t * 1.7) * .1, 0);
+    for (const {side, shoulder, elbow} of arms) {
+      shoulder.rotation.set(-.22, 0, side * .14);
+      elbow.rotation.set(-.35, 0, 0);
+      if (state === 'startled') {
+        shoulder.rotation.set(-2.45 + Math.sin(t * 8) * .07, 0, side * .43);
+        elbow.rotation.x = -.35;
+        head.rotation.x = -.14;
+      } else if (state === 'register') {
+        shoulder.rotation.set(-.83 + Math.sin(t * 8 + side * 2) * .16, 0, -side * .19);
+        elbow.rotation.x = -.35;
+        head.rotation.x = .27;
+      } else if (state === 'handover') {
+        shoulder.rotation.set(-1.28, 0, -side * .3);
+        elbow.rotation.x = -.22;
+        head.rotation.y = 0;
+      } else {
+        shoulder.rotation.x += Math.sin(t * 2 + side) * .025;
+      }
+    }
+    bag.visible = state === 'handover';
+    bag.position.set(.13, 1.36, .65+Math.min(.5,Math.max(0,elapsed-4.2)));
+  }
+  animate('idle', 0);
+  for (const x of [-1.65, -1.02, -.4]) {
     box(x, 1.24, -2.94, .48, .13, .57, p.dark);
     if (candy) {
       for (let i = 0; i < 5; i++)
@@ -110,5 +204,5 @@ export function shopRoom(T, candy) {
     light.position.set(0, 3.35, z);
     scene.add(light);
   }
-  return {scene, blocks};
+  return {scene, blocks, animate};
 }

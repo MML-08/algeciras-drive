@@ -79,7 +79,7 @@ function powertrain(dt,grade,gas,brake,hand,turbo=false) {
     // Traction limits the launch. At road speed the available wheel
     // power and aerodynamic drag progressively limit acceleration.
     const power=charging ? boost : 0;
-    hub.speed+=torque*min(8.35+power*5.25,(343+power*450)/max(1,v))*(1+.1*(hub.action?.wallet.motor||0))*dt
+    hub.speed+=torque*min(8.35+power*5.25,(343+power*450)/max(1,v))*(1+.1*(hub.action?.wallet.motor||0))*(hub.action?.career.power||1)*dt
   } else if (brake) hub.speed-=5.4*dt;
   hub.speed=Math.sign(hub.speed)*max(0,abs(hub.speed)-drag*dt);
   // Bleed off extra speed progressively when Shift is released.

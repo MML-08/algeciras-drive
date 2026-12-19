@@ -32,6 +32,42 @@ export function officerModel(T) {
   box(group,gold,-.125,1.39,-.176,.075,.085,.025);
   box(group,silver,.12,1.39,-.176,.12,.045,.025);
   box(group,gold,-.12,1.39,-.193,.035,.035,.012);
+  // Reflective vest panels and rear shoulder straps.
+  box(group,navy,0,1.27,.145,.42,.38,.045);
+  for (const x of [-.16,.16]) {
+    box(group,blue,x,1.38,.165,.075,.22,.035);
+    box(group,gold,x,1.45,.186,.048,.045,.012);
+  }
+  // Pixel lettering remains readable without a texture or external font.
+  const glyphs = {
+    P:['111','101','111','100','100'],
+    O:['111','101','101','101','111'],
+    L:['100','100','100','100','111'],
+    I:['111','010','010','010','111'],
+    C:['111','100','100','100','111'],
+    A:['010','101','111','101','101']
+  };
+  function lettering(z, rear) {
+    const word='POLICÍA', s=.009, pixels=[];
+    for (let i=0;i<word.length;i++) {
+      const rows=glyphs[word[i]==='Í' ? 'I' : word[i]];
+      for (let row=0;row<5;row++) for (let col=0;col<3;col++) {
+        if (rows[row][col]!=='1') continue;
+        const u=(i*4+col-13.5)*s;
+        pixels.push([rear ? u : -u,1.32-row*s,z]);
+      }
+    }
+    const accent=(5*4+1-13.5)*s;
+    pixels.push([rear ? accent : -accent,1.337,z]);
+    const letters = new T.InstancedMesh(new T.BoxGeometry(s*.88,s*.88,.008),materials.get(silver),pixels.length);
+    const matrix = new T.Matrix4();
+    pixels.forEach(([x,y,z],i) => letters.setMatrixAt(i,matrix.makeTranslation(x,y,z)));
+    group.add(letters);
+  }
+  box(group,dark,0,1.30,-.174,.275,.093,.025);
+  box(group,dark,0,1.30,.174,.275,.093,.025);
+  lettering(-.192,false);
+  lettering(.192,true);
   round(group,skin,0,1.52,0,.075,.075,.13);
   round(group,skin,0,1.635,-.012,.133,.115,.22);
   box(group,skin,0,1.63,-.135,.045,.055,.045);
@@ -59,5 +95,18 @@ export function officerModel(T) {
     arms[0].rotation.x = -swing*.82;
     arms[1].rotation.x = swing*.82;
   }
-  return {group, stride};
+  const pistol=joint(0,1.36,-.57);
+  box(pistol,dark,0,.045,-.065,.066,.085,.245);
+  box(pistol,navy,0,-.045,.012,.06,.12,.08);
+  const flash=box(pistol,0xffcb58,0,.05,-.235,.095,.095,.12);
+  pistol.visible=flash.visible=false;
+  function aim(active,firing) {
+    pistol.visible=active;
+    flash.visible=firing;
+    arms.forEach((arm,i)=>{
+      arm.rotation.y=active?(i?1:-1)*.49:0;
+      if(active) arm.rotation.x=1.41;
+    });
+  }
+  return {group, stride, aim};
 }

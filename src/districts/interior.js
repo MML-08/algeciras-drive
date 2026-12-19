@@ -2,11 +2,22 @@ import { hub } from '../core/hub.js';
 import { T } from '../scene/world.js';
 import { furnish } from './furniture.js';
 import { shopRoom } from './shopRoom.js';
+import { prisonRoom } from './prisonRoom.js';
 
 // An original interior in its own coordinate system. The outside position
 // stays at the threshold so the parked vehicle and city streaming stay put.
 const height=3.25, blocks=[[],[]];
 let room, camera, pos, shop;
+let jail,confined=false,recruited=false;
+function imprison() {
+  jail??=prisonRoom(T);
+  camera??=new T.PerspectiveCamera(73,1,.035,32);
+  document.body.classList.add('indoors');
+  confined=true;recruited=false;shop=null;
+  jail.helpers.position.set(0,0,0);
+  pos={x:0,z:6,y:0};
+  hub.walker.yaw=0;hub.walker.pitch=-.12;hub.keys={};
+}
 function build() {
   room=new T.Scene();
   camera=new T.PerspectiveCamera(73,1,.035,32);
@@ -86,6 +97,7 @@ function enter(store=null) {
   hub.keys={};
 }
 function leave() {
+  confined=false;
   document.body.classList.remove('indoors');
   pos=null;
   hub.walker.yaw=shop?shop.yaw:1.64; hub.walker.pitch=-.12;
@@ -93,6 +105,12 @@ function leave() {
   hub.keys={};
 }
 function move(x,z) {
+  if(confined) {
+    if(Math.abs(x)>6.65 || Math.abs(z)>7.55 ||
+      jail.blocks.some(([a,b,w,d])=>Math.abs(x-a)<w && Math.abs(z-b)<d)) return;
+    pos.x=x;pos.z=z;
+    return;
+  }
   if(shop) {
     if(Math.abs(x)>3.7 || Math.abs(z)>4.65 || z< -2.22) return;
     if(shop.room.blocks.some(([a,b,w,d])=>Math.abs(x-a)<w && Math.abs(z-b)<d)) return;
@@ -116,15 +134,21 @@ function step(dt) {
   const a=Math.sin(p.yaw),b=Math.cos(p.yaw);
   move(pos.x+speed*(s*b+f*a),pos.z);
   move(pos.x,pos.z+speed*(s*a-f*b));
+  if(confined && recruited) {
+    const h=jail.helpers.position;
+    h.x+=(pos.x+5-h.x)*dt*2;
+    h.z+=(pos.z-1.6-h.z)*dt*2;
+  }
 }
 function render() {
   camera.aspect=hub.camera.aspect;
   camera.updateProjectionMatrix();
   camera.position.set(pos.x,pos.y+1.62,pos.z);
   camera.rotation.set(hub.walker.pitch,-hub.walker.yaw,0,'YXZ');
-  hub.renderer.render(shop?shop.room.scene:room,camera);
+  hub.renderer.render(confined?jail.scene:shop?shop.room.scene:room,camera);
 }
 export const interior={enter,leave,step,render,get position(){return pos},
+  imprison,recruit(){recruited=true},
   get shop(){return shop},
   get counter(){return shop && Math.abs(pos.x)<2.3 && pos.z< -1},
   get exit(){return pos && pos.y===0 && Math.abs(pos.x)<1.3 && pos.z>(shop?3.5:4.3)}};

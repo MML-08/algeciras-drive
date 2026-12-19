@@ -71,10 +71,14 @@ with serve() as url, sync_playwright() as pw:
 
     for name in ("Estanco 17", "Don Caramelo"):
         counter(name)
+        page.keyboard.press("k")
+        assert page.evaluate("algeciras.action.wallet.motor===0 && algeciras.action.wallet.brakes===0")
         page.keyboard.press("l")
         assert page.evaluate("""name=>{
             const a=algeciras.action;
-            for(let i=0;i<33;i++) a.tick(.1);
+            for(let i=0;i<46;i++) a.tick(.1);
+            if(!a.interior.counter || a.patrols.length) return false;
+            a.interact();
             if(a.patrols.length!==1 || a.interior.position) return false;
             let foot=false;
             if(name==='Don Caramelo') walker.z+=500;
@@ -92,13 +96,20 @@ with serve() as url, sync_playwright() as pw:
         page.wait_for_function("window.algeciras?.action && !document.querySelector('#intro')", timeout=90000)
 
     reload_game()
-    counter("Don Caramelo")
+    visit("Algerueda")
+    page.evaluate("""()=>{
+        for(let i=0;i<220;i++) {speed=5;drive(1/90,true)}
+        speed=0;
+    }""")
     page.keyboard.press("k")
     assert page.evaluate("algeciras.action.wallet.motor===1 && algeciras.action.cash===40")
     page.keyboard.press("k")
     assert page.evaluate("algeciras.action.wallet.motor===1 && algeciras.action.cash===40")
+    page.evaluate("algeciras.action.wallet.cash+=180")
+    page.keyboard.press("l")
+    assert page.evaluate("algeciras.action.wallet.brakes===1 && algeciras.action.cash===40")
     reload_game()
-    assert page.evaluate("algeciras.action.wallet.motor===1 && algeciras.action.cash===40")
+    assert page.evaluate("algeciras.action.wallet.motor===1 && algeciras.action.wallet.brakes===1 && algeciras.action.cash===40")
 
     visit("Núcleo 4")
     assert page.evaluate("""()=>{
@@ -133,12 +144,38 @@ with serve() as url, sync_playwright() as pw:
         for(let i=0;i<14;i++) a.tick(.1);
         const n=unit.officer;
         if(!n || police.targetAt(n.x,n.y+1,n.z)!==n) return false;
+        police.damage(n,2);
+        if(n.armor!==0 || n.hp!==2) return false;
         police.damage(n,1);
         if(n.hp!==1) return false;
         police.damage(n,1);
         a.tick(.1);
         return !n.hp && n.down>0 && police.stars===5 && a.patrols.length===7 &&
             a.patrols.every(c=>Number.isFinite(c.x+c.z));
+    }""")
+    reload_game()
+    visit("Núcleo 4")
+    page.keyboard.press("f")
+    page.keyboard.press("h")
+    assert page.evaluate("""()=>{
+        if(!walker.crouched) return false;
+        const police=algeciras.action.police;
+        const h=elevation(x,z);
+        angle=0;
+        const p={x:x+2,z,y:h,crouched:true};
+        const behind={x:x-3,z,y:h},side={x:p.x,z:z-3,y:h};
+        if(!police.obscured(behind,p) || police.obscured(side,p)) return false;
+        // Put a patrol on the same street with a clear view of the player.
+        Object.assign(walker,{x:x+2,z,y:h});
+        police.alert(2);
+        const unit=police.patrols[0];
+        Object.assign(unit,{x:x+.35,z:z-12,age:1,hit:2});
+        for(let i=0;i<14;i++) police.update(.1,walker);
+        if(!unit.officer || police.health>=100) return false;
+        const before=police.health;
+        Object.assign(unit.officer,{x:x-3,z,y:h});
+        for(let i=0;i<8;i++) police.update(.1,walker);
+        return police.covered && police.health===before;
     }""")
     assert not errors, errors
     print("House, shops, purchases, pursuits, collisions, roadblocks and officers passed.")

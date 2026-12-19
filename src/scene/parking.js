@@ -416,6 +416,7 @@ const EVERYDAY=[0,1,2,3,4,5];
 const PAINTS=[0xf2f2ef,0xf2f2ef,0xb9bec4,0x8d939a,0x1c1f24,0x1c1f24,0xb3191f,0x1f4e9a,0x2d6e9e,0x2f5d3a,0xe0b21a,0xd46a1c,0x6d2433];
 let wantCar=true;
 function randomCar() {
+  if(hub.action?.career.ownedCar) return;
   wantCar=true;
   if (!EVERYDAY.every(i=>streetKinds[i].batch)) return;
   const pool=EVERYDAY.filter(i=>streetKinds[i].skin), i=pool[Math.floor(Math.random()*pool.length)], kind=streetKinds[i];
@@ -458,6 +459,7 @@ function nearStreetCar(px,pz,range) {
 // Swap places: the player's detailed car takes the street car's spot and
 // paint, and the street car becomes the previous car, left where it was.
 function boardStreetCar(c) {
+  hub.action?.career.useStreetCar();
   const kind=streetKinds[c.kind];
   const prev={x:hub.x,z:hub.z,a:hub.angle,paint:hub.carPaint.value.getHex(),kind:hub.carKind ?? 1};
   const group=fleetGroups.get(key(c.x,c.z));

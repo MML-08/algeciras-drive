@@ -102,8 +102,8 @@ export const home={local,update,toggle,inPorch(p){
 
 // Public business pins projected onto the nearest street-facing building edge.
 export const shops=[
-  {name:'Estanco 17',x:-704.1,z:794.45,yaw:-.43,reward:340,perk:'brakes',item:'Frenos',price:180},
-  {name:'Don Caramelo',x:-731.6,z:-555,yaw:-1.748,reward:260,candy:true,perk:'motor',item:'Motor',price:220}
+  {name:'Estanco 17',x:-704.1,z:794.45,yaw:-.43,reward:340},
+  {name:'Don Caramelo',x:-731.6,z:-555,yaw:-1.748,reward:260,candy:true}
 ];
 for(const s of shops) {
   const mesh=kiosk(T,s.candy);
