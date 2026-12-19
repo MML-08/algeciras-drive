@@ -6,7 +6,7 @@ import { floorAt, insideBuilding, overWater, resolveMove } from '../core/roam.js
 import { deckHeight } from '../core/roadworks.js';
 import { lite, low } from '../core/graphics.js';
 import { scene } from './world.js';
-import { pistol, rifle, launch, boom, switchClick, aimClick, impact, cry, thud, step, punch, whoosh, beep, detClick, smg, shotgun, sniper } from './sfx.js';
+import { pistol, rifle, launch, boom, switchClick, aimClick, impact, cry, thud, crash, step, punch, whoosh, beep, detClick, smg, shotgun, sniper } from './sfx.js';
 import { WEAPONS } from '../core/weapons.js';
 const SFX = {pistol, rifle, launch, punch, whoosh, smg, shotgun, sniper};
 import { lightGLSL, sunUniforms } from './daylight.js';
@@ -152,7 +152,7 @@ function spawn(n, P) {
     if (!onPavement(x, z, 1) || !resolveMove(x, z, 0, false, true, null) || overWater(x, z)) continue;
     const y = floorAt(x, z, deckHeight(x, z, null));
     if (insideBuilding(x, z, y + .5)) continue;
-    Object.assign(n, {x, z, y, h: 0, st: 0, t: 0, fall: 0, sp: .9 + Math.random() * .7, live: true,
+    Object.assign(n, {x, z, y, h: 0, st: 0, t: 0, fall: 0, air: 0, vy: 0, flip: 0, vflip: 0, vx: 0, vz: 0, sp: .9 + Math.random() * .7, live: true,
       th: atan2(s.dx, s.dz) + (Math.random() < .5 ? 0 : PI)});
     n.h = n.th;
     return true
@@ -175,11 +175,13 @@ function topple(n, P) {
   }
 }
 
-// Knocked down by the car: slide with friction, then lie until respawned.
-function knock(n, vx, vz) {
+// Knocked down: thrown up by vy (m/s) if given, tumbling head over heels,
+// then slides with friction and lies until respawned.
+function knock(n, vx, vz, vy = 0) {
   const first = n.st !== 1;
   n.st = 1; n.t = 0; n.vx = vx; n.vz = vz;
-  if (first) { thud(); cry() }
+  if (vy > 0) { n.vy = Math.max(n.vy || 0, vy); n.vflip = (2 + vy * .9) * (Math.random() < .8 ? 1 : -1) }
+  if (first) { if (!vy) thud(); cry() }
 }
 const turn = (a, b, m) => a + Math.max(-m, Math.min(m, atan2(sin(b - a), cos(b - a))));
 
@@ -195,8 +197,12 @@ function carHit(n) {
     n.x += cos(a) * sd * .08; n.z += sin(a) * sd * .08;
     return
   }
-  const m = Math.abs(sp) * .8, dir = Math.sign(sp);
-  knock(n, fx * dir * m + cos(a) * sd * m * .35, fz * dir * m + sin(a) * sd * m * .35)
+  // The heavy car flings them ahead and up, harder the faster it goes, and
+  // only loses a little speed.
+  const v = Math.abs(sp), m = v * 1.05 + 1.5, dir = Math.sign(sp);
+  knock(n, fx * dir * m + cos(a) * sd * m * .35, fz * dir * m + sin(a) * sd * m * .35, v > 4 ? Math.min(11, 1.2 + v * .3) : 0);
+  crash(Math.min(1, v / 35) * .7);
+  hub.speed *= v > 10 ? .98 : .99
 }
 
 // Returns true while pedestrians are animating (keeps the frame loop awake).
@@ -204,8 +210,8 @@ function updatePeds(dt) {
   const cross = document.getElementById('cross'), w = hub.walker;
   const P0 = w || {x: hub.x, z: hub.z}, busy = crowd(P0).best;
   const want = hub.flat || lite ? 0 : Math.round((low ? 28 : BASE) * (1 + busy * (low ? .6 : 1)));
-  if (cross) cross.hidden = !w || hub.flat;
-  hudUpdate(dt, !!w && !hub.flat);
+  aimCross(cross, w);
+  hudUpdate(dt, !hub.flat && (!!w || carArmed()));
   if (want && !body) init();
   if (!body) return false;
   fx(dt);
@@ -223,13 +229,23 @@ function updatePeds(dt) {
     }
     if (n.st === 1) {
       n.t += dt; n.fall = Math.min(1, n.fall + dt * 3.2);
+      // In the air: fly and tumble; landing bounces once, then they slide.
+      if (n.air > 0 || n.vy > 0) {
+        n.vy -= 14 * dt; n.air += n.vy * dt; n.flip += n.vflip * dt;
+        n.t = Math.min(n.t, 1);
+        if (n.air <= 0) {
+          n.air = 0;
+          if (n.vy < -4) { n.vy *= -.3; n.vflip *= .5; if (d < 60) thud() }
+          else { n.vy = 0; n.vflip = 0; n.flip = Math.round(n.flip / (2 * PI)) * 2 * PI }
+        }
+      }
       if (n.vx || n.vz) {
         const nx = n.x + n.vx * dt, nz = n.z + n.vz * dt;
-        if (!overWater(nx, nz) && !insideBuilding(nx, nz, n.y + .5)) { n.x = nx; n.z = nz; n.y = floorAt(n.x, n.z, deckHeight(n.x, n.z, null)) }
-        else n.vx = n.vz = 0;
-        const k = Math.max(0, 1 - 3.2 * dt);
+        if (!overWater(nx, nz) && !insideBuilding(nx, nz, n.y + n.air + .5)) { n.x = nx; n.z = nz; n.y = floorAt(n.x, n.z, deckHeight(n.x, n.z, null)) }
+        else { n.vx *= -.2; n.vz *= -.2 }
+        const k = n.air > 0 ? Math.max(0, 1 - .2 * dt) : Math.max(0, 1 - 3.2 * dt);
         n.vx *= k; n.vz *= k;
-        if (n.vx * n.vx + n.vz * n.vz < .04) n.vx = n.vz = 0
+        if (!n.air && n.vx * n.vx + n.vz * n.vz < .04) n.vx = n.vz = 0
       }
     } else {
       if (!w && d < 60) carHit(n);
@@ -269,9 +285,9 @@ function updatePeds(dt) {
       if (n.st === 2 && d < 25 && Math.sin(n.phase) * Math.sin(n.phase - n.sp * dt * 3.2) < 0) step()
     }
     const f = n.fall, swing = n.st === 1 ? 0 : Math.sin(n.phase) * (n.st === 2 ? .9 : .6);
-    e.set(-f * PI / 2, n.h, 0, 'YXZ');
+    e.set(-f * PI / 2 - (n.flip || 0), n.h, 0, 'YXZ');
     q.setFromEuler(e);
-    base.compose(v3.set(n.x, n.y + .12 * f, n.z), q, one);
+    base.compose(v3.set(n.x, n.y + .12 * f + (n.air || 0), n.z), q, one);
     body.setMatrixAt(i, base);
     for (const [m, s] of [[legL, 1], [legR, -1]]) {
       e.set(swing * s, 0, 0);
@@ -287,7 +303,9 @@ function updatePeds(dt) {
 
 // ---- weapons: hub.weapon indexes WEAPONS (core/weapons.js) ----
 const N = WEAPONS.length;
-let weapon = 1, held = false, hud, hudT = 0, shake = 0;
+// The game starts in the car with the gun put away (fists); getting out
+// brings back the weapon last carried on foot.
+let weapon = 0, footWeapon = 1, onFoot = false, held = false, hud, hudT = 0, shake = 0;
 hub.weapon = weapon;
 function hudUpdate(dt, on) {
   if (!hud) {
@@ -304,8 +322,77 @@ function hudUpdate(dt, on) {
     hud.style.transform = 'translateX(-50%) scale(' + (hi ? 1.25 : 1) + ')'
   }
 }
+// Who holds the gun: the walker, or the driver leaning out of the car
+// (drive-by). In the car the fists mean the gun is put away, as in GTA.
+const carGun = {x: 0, y: 0, z: 0, track: null, pitch: 0, aimK: 0, car: true};
+const canArm = () => !hub.flat && !hub.flight && !!(hub.walker || hub.car);
+const carArmed = () => !hub.walker && canArm() && !WEAPONS[weapon].melee;
+function shooter() {
+  if (hub.walker) return hub.walker;
+  if (!canArm()) return null;
+  carGun.x = hub.x; carGun.z = hub.z; carGun.track = hub.carPassage || null;
+  carGun.y = hub.car.position.y;
+  return carGun
+}
+// From the car the shot leaves the window at the camera's heading, held level,
+// and locks onto the nearest standing pedestrian close to that line.
+const aimFrom = new THREE.Vector3(), aimDir = new THREE.Vector3();
+let carTarget = null;
+function carAim() {
+  const cam = hub.camera, w = WEAPONS[weapon];
+  cam.getWorldDirection(aimDir);
+  aimDir.y += .17; aimDir.normalize();
+  aimFrom.set(hub.x, hub.car.position.y + 1.25, hub.z);
+  carTarget = null;
+  if (w.melee) return;
+  const range = w.range || 80, yaw = atan2(aimDir.x, aimDir.z);
+  let best = .2;
+  for (const n of npcs) {
+    if (!n.live || n.st === 1) continue;
+    const dx = n.x - aimFrom.x, dz = n.z - aimFrom.z, d = hypot(dx, dz);
+    if (d < 2 || d > range) continue;
+    const off = Math.abs(atan2(Math.sin(atan2(dx, dz) - yaw), Math.cos(atan2(dx, dz) - yaw)));
+    if (off < best && clearShot(n, d)) { best = off; carTarget = n }
+  }
+  if (carTarget) aimDir.set(carTarget.x - aimFrom.x, carTarget.y + 1.25 - aimFrom.y, carTarget.z - aimFrom.z).normalize()
+}
+// Nothing solid between the window and the pedestrian's chest.
+function clearShot(n, d) {
+  const ux = (n.x - aimFrom.x) / d, uz = (n.z - aimFrom.z) / d, uy = (n.y + 1.25 - aimFrom.y) / d, tr = hub.carPassage || null;
+  for (let t = 1.5; t < d - .4; t += .8) {
+    const x = aimFrom.x + ux * t, y = aimFrom.y + uy * t, z = aimFrom.z + uz * t;
+    if (y <= deckHeight(x, z, tr) || insideBuilding(x, z, y)) return false
+  }
+  return true
+}
+const crossAt = new THREE.Vector3();
+let carMuzzle = null;
+function aimCross(cross, w) {
+  if (!!w !== onFoot) {
+    onFoot = !!w;
+    if (!onFoot) { footWeapon = weapon || footWeapon; weapon = 0 }
+    else if (!weapon) weapon = footWeapon;
+    hub.weapon = weapon; held = false;
+    hud && (hud.textContent = WEAPONS[weapon].name)
+  }
+  hub.driveBy = 0;
+  if (!cross) return;
+  const armed = !w && carArmed() && !!hub.camera && !!hub.aimWindowArm;
+  if (!armed) carMuzzle = hub.aimWindowArm?.(null);
+  if (w && !hub.flat) { cross.hidden = false; cross.style.left = cross.style.top = ''; cross.classList.remove('locked'); return }
+  if (!armed) { cross.hidden = true; return }
+  carAim();
+  carMuzzle = hub.aimWindowArm(aimDir, weapon);
+  // Which window the arm is out of: the camera moves over that shoulder.
+  hub.driveBy = aimDir.x * cos(hub.angle) + aimDir.z * sin(hub.angle) > .2 ? 1 : -1;
+  crossAt.copy(aimFrom).addScaledVector(aimDir, carTarget ? hypot(carTarget.x - aimFrom.x, carTarget.z - aimFrom.z) : 30).project(hub.camera);
+  cross.hidden = crossAt.z > 1;
+  cross.style.left = ((crossAt.x + 1) / 2 * innerWidth) + 'px';
+  cross.style.top = ((1 - crossAt.y) / 2 * innerHeight) + 'px';
+  cross.classList.toggle('locked', !!carTarget)
+}
 function selectWeapon(i) {
-  if (!hub.walker || hub.flat) return;
+  if (!canArm()) return;
   i = ((i % N) + N) % N;
   if (i === weapon) return;
   weapon = i; held = false;
@@ -348,7 +435,7 @@ function wheelPaint() {
   wheelSeg.forEach((s, i) => s.setAttribute('fill', i === wheelSel ? 'rgba(255,200,80,.75)' : i === weapon ? 'rgba(80,120,160,.65)' : 'rgba(10,14,20,.6)'))
 }
 function openWheel() {
-  if (!hub.walker || hub.flat || hub.wheel) return;
+  if (!canArm() || hub.wheel) return;
   if (!wheel) buildWheel();
   wheelSel = weapon;
   wheelX = sin(weapon * 2 * PI / N) * 70; wheelY = -cos(weapon * 2 * PI / N) * 70;
@@ -410,9 +497,9 @@ function fx(dt) {
   const p = hub.walker;
   if (hub.punchT > 0) hub.punchT -= dt;
   if (hub.throwT > 0) hub.throwT -= dt;
-  if (hub.wheel && (!p || hub.flat)) closeWheel(false);
+  if (hub.wheel && !canArm()) closeWheel(false);
   zoomStep(dt, p);
-  if (held && WEAPONS[weapon].auto && cool <= 0 && p && !hub.flat) fire();
+  if (held && WEAPONS[weapon].auto && cool <= 0 && canArm() && !hub.flat) fire();
   if (shake > 0) {
     shake -= dt;
     if (p) p.pitch += (Math.random() - .5) * .05 * Math.min(1, shake * 3)
@@ -458,6 +545,10 @@ function march(p, c, d, maxT, npcsToo) {
   return {t, victim}
 }
 function muzzlePos(m, cam) {
+  if (!hub.walker) {
+    if (carMuzzle) { hub.car.updateMatrixWorld(true); return carMuzzle.getWorldPosition(m) }
+    return m.copy(aimFrom)
+  }
   const muzzle = hub.driver?.visible && hub.driver.userData.muzzle;
   if (muzzle) { hub.driver.updateMatrixWorld(true); muzzle.getWorldPosition(m) }
   else m.copy(cam.localToWorld(new THREE.Vector3(.18, -.15, -.6)));
@@ -465,12 +556,17 @@ function muzzlePos(m, cam) {
 }
 
 function fire() {
-  const p = hub.walker;
+  const p = shooter();
   if (!p || hub.flat || hub.wheel || cool > 0) return;
   const w = WEAPONS[weapon];
+  // Fists in the car: the gun is away and the trigger does nothing.
+  if (p.car && w.melee) return;
   cool = w.cool;
   if (!flash) setupFx();
-  const cam = hub.camera, d = cam.getWorldDirection(new THREE.Vector3()), c = cam.position;
+  const cam = hub.camera;
+  let d, c;
+  if (p.car) { carAim(); d = aimDir.clone(); c = aimFrom.clone(); if (w.sticky || w.grenade) c.y += .5 }
+  else { d = cam.getWorldDirection(new THREE.Vector3()); c = cam.position }
   if (w.melee) return punchNpc(p, d);
   p.aim = 2.5;
   if (w.rocket) return rocket(p, c, d, cam);
@@ -564,6 +660,7 @@ function stickyThrow(d, cam) {
     } else b = stickies.reduce((a, o) => o.ord < a.ord ? o : a)
   }
   muzzlePos(b.g.position, cam);
+  if (!hub.walker) b.g.position.y += .5;
   b.v.set(d.x * 12, d.y * 12 + 4, d.z * 12);
   b.st = 1; b.t = 0; b.att = null; b.fuse = 0; b.ord = ++stkOrder; b.g.visible = true; b.led.visible = true;
   hub.throwT = .3;

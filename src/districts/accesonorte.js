@@ -39,8 +39,10 @@ const accesoNorte = (() => {
   const sGap0 = sAt(-330.9, -2112.3), sGap1 = sAt(-149.2, -1957);
   const sMid = (sGap0 + sGap1) / 2;
   const keys = [
-    [sS, nodes.find(p => p.s === sS).h + .8], [sS + 90, 7.6], [sGap0 - 60, 7.6],
-    [sMid, 11.6], [sGap1 + 20, 10.4], [sE, 9.1]
+    // High enough over the old breakwater causeway for a car to pass under
+    // the 2.75 m girder, and higher still over the water.
+    [sS, nodes.find(p => p.s === sS).h + .8], [sS + 90, 12.5], [sGap0 - 60, 13.5],
+    [sMid, 18], [sGap1 + 20, 15.5], [sE, 12]
   ];
   const target = s => {
     for (let i = 1; i < keys.length; i++) if (s <= keys[i][0]) {

@@ -736,5 +736,66 @@ function makeTurboJet() {
   return mesh
 }
 const turboJet=makeTurboJet();
+// The detailed car's own body parts, hidden while the player drives a
+// street car's model instead (the jets stay: they are the car's turbo).
+const coupeParts=car.children.filter(o=>o!==exhaustFlames && o!==turboJet);
+register({ get coupeParts() { return coupeParts } });
 
 export { car, reflectionTarget, probe, carPaint, lampStrength, reversing, finish, probeX, probeZ, face, probeReady, resetProbe, reflectSurroundings, gold, carbon, glazing, bright, alloy, ivoryLamp, ledRed, slices, tyre, rotor, grille, mirror, reverseLens, kinds, shells, panelGrid, carPanels, section, axle, wheelY, lipRadius, endStation, stations, deck, shoulderU, drop, rise, shoulder, crown, contour, flank, archCuts, body, bumperShapes, endPoint, hood, exterior, bonnet, roof, canopy, sideGlass, greenhouse, alloyWheel, wheelDesign, wheels, registration, tag, makeExhaustFlames, exhaustFlames, makeTurboJet, turboJet };
+
+// Folding glider wings, opened with P. Each wing hangs from a pivot on the
+// sill and unfolds sideways; the top is painted, the underside is carbon.
+function makeWings() {
+  const group=new T.Group(), steps=8;
+  const at=(s,c,side,under)=>{
+    // s: 0 root to 1 tip; c: 0 leading to 1 trailing edge.
+    const lead=-.62+s*1.15, trail=.95+s*.3, chord=trail-lead;
+    const camber=(1-s*.7)*.055*Math.sin(PI*min(1,c*1.15));
+    const y=s*.16+(under ? -camber*.35 : camber);
+    return [side*s*2.75,y,lead+c*chord]
+  };
+  for (const side of [1,-1]) {
+    const pivot=new T.Group();
+    pivot.position.set(side*.9,.6,.15);
+    const chord=[0,.12,.3,.55,.8,1];
+    const order=c=>side>0 ? c : [...c].reverse();
+    panelGrid(slices(steps,s=>order(chord).map(c=>at(s,c,side,false))),gold);
+    panelGrid(slices(steps,s=>order([...chord].reverse()).map(c=>at(s,c,side,true))),carbon);
+    // Tip fin and a root fairing in carbon.
+    const tip=(h,c)=>{const [px,py,pz]=at(1,c,side,false);return [px,py+h,pz]};
+    panelGrid([0,.33].map(h=>order([.35,.7,1]).map(c=>tip(h,c))),carbon);
+    panelGrid([0,.33].map(h=>order([1,.7,.35]).map(c=>tip(h,c))),carbon);
+    carPanels(pivot);
+    group.add(pivot)
+  }
+  group.visible=false;
+  car.add(group);
+  return group
+}
+const wings=makeWings();
+register({ get wings() { return wings } });
+
+// Amphibious hull, fitted with B: a white V hull with a pointed bow that
+// wraps the wheels, so the car floats and sails on the sea.
+function makeHull() {
+  const group=new T.Group();
+  const section=(t)=>{
+    // t: 0 bow to 1 stern.
+    const z=-2.95+t*5.35;
+    const w=t<.32 ? .18+.82*Math.sin(t/.32*PI/2) : 1;
+    const keel=-.3+.55*Math.max(0,1-t/.3)**2;
+    return [[-1.14*w,.46,z],[-1.07*w,-.04+(keel+.3)*.4,z],[0,keel,z],[1.07*w,-.04+(keel+.3)*.4,z],[1.14*w,.46,z]]
+  };
+  panelGrid(slices(14,t=>section(t)),bright);
+  // Stern transom and an orange rubbing strake along the gunwale.
+  const stern=section(1);
+  panelGrid([stern.map(([px,,pz])=>[px,.46,pz]),stern],bright);
+  panelGrid(slices(14,t=>{const s=section(t);return [[s[0][0]*1.02,.46,s[0][2]],[s[0][0]*1.03,.36,s[0][2]]]}),gold);
+  panelGrid(slices(14,t=>{const s=section(t);return [[s[4][0]*1.03,.36,s[4][2]],[s[4][0]*1.02,.46,s[4][2]]]}),gold);
+  carPanels(group);
+  group.visible=false;
+  car.add(group);
+  return group
+}
+const boatHull=makeHull();
+register({ get boatHull() { return boatHull } });

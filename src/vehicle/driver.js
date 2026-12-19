@@ -2,7 +2,7 @@ import { hub, register } from '../core/hub.js';
 import { WEAPONS } from '../core/weapons.js';
 import { PI, abs, atan2, cos, max, min, sin } from '../core/network.js';
 import { T, blob, box, mesh, quad, scene } from '../scene/world.js';
-register({ get driver() { return driver }, set driver(v) { driver = v }, get makeDriver() { return makeDriver }, set makeDriver(v) { makeDriver = v }, get poseDriver() { return poseDriver }, set poseDriver(v) { poseDriver = v } });
+register({ get driver() { return driver }, set driver(v) { driver = v }, get makeDriver() { return makeDriver }, set makeDriver(v) { makeDriver = v }, get poseDriver() { return poseDriver }, set poseDriver(v) { poseDriver = v }, get aimWindowArm() { return aimWindowArm } });
 
 // Local -Z is forward. Build the jointed figure only when the outside
 // walking camera is used. Each rigid part is a single indexed mesh.
@@ -192,4 +192,70 @@ function poseDriver(p,h,visible) {
   }
 }
 
-export { driver, makeDriver, poseDriver };
+// Drive-by: the driver's forearm out of the window with the chosen weapon.
+// Its origin sits on the window sill and local -Z points along the aim.
+// Each gun is a few boxes (box spans y..y+h, centred on x and z).
+let windowArm;
+function makeWindowArm() {
+  const root=new T.Group(), jacket=0x197e7b, skin=0xc88660, metal=0x222428, wood=0x3a2a1c;
+  box(0,-.05,-.12,.09,.1,.34,jacket);
+  box(0,-.045,-.3,.08,.09,.03,0x174f50);
+  blob(0,-.01,-.34,.045,.05,.055,skin,8);
+  root.add(mesh());
+  const gun=(parts,tip)=>{
+    for (const [x,y,z,w,h,d,c] of parts) box(x,y,z,w,h,d,c);
+    const g=mesh();
+    const muzzle=new T.Object3D();
+    muzzle.position.set(0,.02,tip);
+    g.add(muzzle);
+    g.userData.muzzle=muzzle;
+    root.add(g);
+    return g
+  };
+  const guns=[
+    null,
+    gun([[0,0,-.44,.035,.045,.2,metal],[0,-.08,-.37,.03,.09,.04,wood]],-.55),
+    gun([[0,-.01,-.48,.045,.06,.32,metal],[0,-.13,-.44,.025,.12,.03,metal],[0,0,-.68,.02,.02,.1,metal]],-.74),
+    gun([[0,0,-.6,.035,.035,.6,metal],[0,-.05,-.55,.05,.045,.2,wood],[0,-.03,-.3,.05,.06,.2,wood]],-.92),
+    gun([[0,0,-.6,.03,.03,.55,metal],[0,-.03,-.42,.05,.07,.25,metal],[0,-.13,-.45,.03,.1,.05,metal],[0,-.03,-.22,.05,.07,.18,wood]],-.9),
+    gun([[0,0,-.75,.028,.028,.8,metal],[0,.04,-.45,.04,.04,.25,0x111214],[0,-.04,-.25,.05,.08,.3,0x2f3a26]],-1.16),
+    gun([[0,-.03,-.45,.11,.11,1.05,0x4d5a3a],[0,-.03,-1.02,.13,.13,.18,0x6b3a2a]],-1.1),
+    gun([[0,-.03,-.4,.1,.1,.1,0x4d5a3a]],-.42),
+    gun([[0,-.03,-.4,.14,.06,.1,0x3a3d40]],-.42)
+  ];
+  root.userData.guns=guns;
+  root.rotation.order='YXZ';
+  root.visible=false;
+  hub.car.add(root);
+  // The upper arm, fixed across the window sill on each side: from the
+  // driver's shoulder out to the elbow, where the forearm turns to aim.
+  root.userData.sleeves=[-1,1].map(side=>{
+    box(0,-.05,0,.1,.11,.5,jacket,PI/2);
+    const sleeve=mesh();
+    sleeve.position.set(side*.97,1.03,.05);
+    sleeve.visible=false;
+    hub.car.add(sleeve);
+    return sleeve
+  });
+  return root
+}
+// Show the arm at the window on the side of the aim, pointing along dir
+// (world space). With the fists, or no aim, it is put away.
+const armQ=new T.Quaternion(), armDir=new T.Vector3();
+function aimWindowArm(dir,weapon) {
+  if (!dir) {
+    if (windowArm) windowArm.visible=windowArm.userData.sleeves[0].visible=windowArm.userData.sleeves[1].visible=false;
+    return null
+  }
+  if (!windowArm) windowArm=makeWindowArm();
+  armDir.copy(dir).applyQuaternion(armQ.copy(hub.car.quaternion).invert());
+  const right=armDir.x>.2;
+  windowArm.position.set(right ? 1.2 : -1.2,1.03,.05);
+  windowArm.userData.sleeves.forEach((s,i)=>s.visible=(i===1)===right);
+  windowArm.rotation.set(Math.asin(max(-1,min(1,armDir.y))),atan2(-armDir.x,-armDir.z),0);
+  windowArm.userData.guns.forEach((g,i)=>g && (g.visible=i===weapon));
+  windowArm.visible=true;
+  return windowArm.userData.guns[weapon]?.userData.muzzle || null
+}
+
+export { driver, makeDriver, poseDriver, windowArm, makeWindowArm, aimWindowArm };

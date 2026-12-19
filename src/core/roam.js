@@ -226,7 +226,9 @@ function cameraClearance(x, z, a, d, y = -Infinity) {
 
 function resolveMove(X, Z, a, placing = false, walking = false, track = null, lift = 0) {
   // A car in the air crosses the sea; it only stops on the ground.
-  if (!insideWorld(X, Z) || lift < .3 && (elevation(X, Z) < .1 || (!elevations && insideRing(X,Z,sea)))) return null;
+  // In boat mode the car sails across the sea and mapped water.
+  const afloat = !walking && !placing && hub.boatOn;
+  if (!insideWorld(X, Z) || lift < .3 && !afloat && (elevation(X, Z) < .1 || (!elevations && insideRing(X,Z,sea)))) return null;
   const deck=hub.roadMove(X,Z,a,placing,walking,track);
   if (deck!==undefined) return deck;
   const list = solids.get(key(X, Z, obstacleCell)) || noObstacles;
@@ -242,9 +244,13 @@ function resolveMove(X, Z, a, placing = false, walking = false, track = null, li
       // Raised floors never block walkers or placement: walkTop decides
       // whether a walker can step up onto them.
       if (obj.floor && (walking || placing)) continue;
-      if (!placing && (obj.type === 'kerb' || walking && obj.type === 'ramp' || (obj.rise !== undefined ? y > roofOf(obj) - ROOF_STEP : lift > obj.height))) continue;
+      if (!placing && (obj.type === 'kerb' || walking && obj.type === 'ramp' || (obj.top !== undefined ? y > obj.top : obj.rise !== undefined ? y > roofOf(obj) - ROOF_STEP : lift > obj.height))) continue;
+      // The player's heavy car shoves parked cars aside (see traffic.js)
+      // instead of stopping at them.
+      if (obj.type === 'vehicle' && !walking && !placing) continue;
       const p = obj.p;
       if (obj.type === 'water') {
+        if (afloat) continue;
         const road = nearest(X, Z);
         if (road && road.dist < road.s.w / 2) continue
       }
@@ -275,7 +281,7 @@ function resolveMove(X, Z, a, placing = false, walking = false, track = null, li
     }
     if (!corrected) break
   }
-  if (contact && (!insideWorld(X, Z) || lift < .3 && elevation(X, Z) < .1)) return null;
+  if (contact && (!insideWorld(X, Z) || lift < .3 && !afloat && elevation(X, Z) < .1)) return null;
   return {
     x: X,
     z: Z,

@@ -11,7 +11,8 @@ import { harbour, mirrorCamera } from './harbour.js';
 import { rinconcillo } from '../districts/rinconcillo.js';
 import { lightGLSL, sunUniforms, sunlight } from './daylight.js';
 import { motorSheet } from './motorworks.js';
-import { streetKinds, pickKind, loadStreetCars } from './streetcars.js';
+import { streetKinds, pickKind, loadStreetCars, makeSkin, exhaustOffset } from './streetcars.js';
+import { trafficCars, loosen } from './traffic.js';
 import { solidBox } from '../core/roam.js';
 register({ get nearStreetCar() { return nearStreetCar }, get boardStreetCar() { return boardStreetCar } });
 register({ get parkedFinish() { return parkedFinish }, get parkedModel() { return parkedModel }, set parkedModel(v) { parkedModel = v }, get fleetModels() { return fleetModels }, get fleetGroups() { return fleetGroups }, get localCars() { return localCars }, get fleetBatches() { return fleetBatches }, get fleetDraws() { return fleetDraws }, get collectCars() { return collectCars }, set collectCars(v) { collectCars = v }, get nearbyCars() { return nearbyCars }, set nearbyCars(v) { nearbyCars = v }, get viewFrustum() { return viewFrustum }, get viewProjection() { return viewProjection } });
@@ -404,9 +405,43 @@ loadStreetCars(scene,parkedCars.length,i=>{
   const k=streetKinds[i];
   streetDraws.push(k.batch);
   for (const c of parkedCars) if (c.kind===i && k.fixed) { c.paint=k.base.getHex(); c.color=col(c.paint) }
-  k.batch.userData.cars.length=0
+  k.batch.userData.cars.length=0;
+  if (wantCar) randomCar()
 });
 const hasStreetCar=c=>streetKinds[c.kind].batch;
+
+// The player's own car: one of the everyday models in a common paint, new
+// on every spawn. Until those models have loaded the detailed car stands in.
+const EVERYDAY=[0,1,2,3,4,5];
+const PAINTS=[0xf2f2ef,0xf2f2ef,0xb9bec4,0x8d939a,0x1c1f24,0x1c1f24,0xb3191f,0x1f4e9a,0x2d6e9e,0x2f5d3a,0xe0b21a,0xd46a1c,0x6d2433];
+let wantCar=true;
+function randomCar() {
+  wantCar=true;
+  if (!EVERYDAY.every(i=>streetKinds[i].batch)) return;
+  const pool=EVERYDAY.filter(i=>streetKinds[i].skin), i=pool[Math.floor(Math.random()*pool.length)], kind=streetKinds[i];
+  const paint=kind.fixed ? kind.livery.getHex() : PAINTS[Math.floor(Math.random()*PAINTS.length)];
+  hub.carKind=i;
+  hub.carPaint.value.set(paint);
+  wearSkin(kind,paint);
+  wantCar=false
+}
+hub.randomCar=randomCar;
+
+// A parked car the player, or a car flung at it, runs into comes off its
+// spot: it leaves the parked fleet and slides on as a loose traffic body.
+// Returns that body so the caller can knock it.
+function unpark(c) {
+  const group=fleetGroups.get(key(c.x,c.z));
+  group?.splice(group.indexOf(c),1);
+  const i=localCars.indexOf(c);
+  if (i>=0) localCars.splice(i,1);
+  c.solid?.p.fill(1e7);
+  const kind=streetKinds[c.kind], paint=kind.fixed && kind.livery ? kind.livery.getHex() : c.paint;
+  for (const b of fleetDraws.concat(streetDraws)) b.userData.cars.length=0;
+  return loosen(c.kind,paint,c.x,c.z,c.a)
+}
+hub.parkedNear=()=>localCars.filter(hasStreetCar);
+hub.unpark=unpark;
 
 // Nearest street car to a walking player, by distance to its footprint.
 function nearStreetCar(px,pz,range) {
@@ -432,13 +467,29 @@ function boardStreetCar(c) {
   // Keep the colour the street car showed: its paint, or its fixed livery.
   hub.carPaint.value.set(kind.fixed && kind.livery ? kind.livery : c.paint);
   hub.carKind=c.kind;
-  hub.car.scale.set(1,kind.tall,kind.length/4.46);
+  wearSkin(kind,kind.fixed && kind.livery ? kind.livery : c.paint);
   c.x=prev.x; c.z=prev.z; c.a=prev.a; c.paint=prev.paint; c.kind=prev.kind;
   const left=streetKinds[c.kind];
   if (left?.fixed && left.base) c.paint=left.base.getHex();
   c.solid=solidBox(c.x,c.z,1.82,streetKinds[c.kind].length,c.a,'vehicle');
   placeCar(c);
   for (const b of streetDraws) b.userData.cars.length=0
+}
+
+// Drive the model you got into: its skin replaces the detailed car's body,
+// which only stays for a type without one (scaled to roughly its size).
+function wearSkin(kind,paint) {
+  if (hub.carSkin) hub.car.remove(hub.carSkin);
+  hub.carSkin=kind.skin ? makeSkin(kind) : null;
+  if (hub.carSkin) {
+    hub.car.add(hub.carSkin);
+    hub.carSkin.userData.paint.set(paint);
+    hub.car.scale.set(1,1,1)
+  } else hub.car.scale.set(1,kind.tall,kind.length/4.46);
+  // Fire the backfire flames and the turbo jet from this model's exhausts.
+  const offset=hub.carSkin ? exhaustOffset(kind) : null;
+  for (const jet of [hub.exhaustFlames,hub.turboJet]) offset ? jet.position.copy(offset.at) : jet.position.set(0,0,0);
+  hub.exhaustFlames.scale.x=offset ? offset.spread : 1
 }
 
 function collectCars(k,r) {
@@ -468,6 +519,16 @@ function nearbyCars(eye,frustum) {
     const street=hasStreetCar(c);
     const batch=street ? streetKinds[c.kind].batch : fleetBatches[c.model][lod], i=batch.count++;
     if (batch.userData.cars[i]===c) continue;
+    batch.userData.cars[i]=c;
+    batch.setMatrixAt(i,c.matrix);
+    batch.setColorAt(i,c.color);
+    batch.userData.changed=true
+  }
+  // Moving traffic shares the street cars' batches and changes every frame.
+  for (const c of trafficCars) {
+    const batch=streetKinds[c.kind].batch;
+    if (!batch || !frustum.intersectsSphere(c.bounds)) continue;
+    const i=batch.count++;
     batch.userData.cars[i]=c;
     batch.setMatrixAt(i,c.matrix);
     batch.setColorAt(i,c.color);

@@ -97,6 +97,20 @@ function thud() {
   tone(ac, t, 110, 45, .14, .3);
   burst(ac, t, .08, 'lowpass', 500, .15)
 }
+// Car crash, k from 0 (a nudge) to 1 (a high-speed ram): a body thump,
+// crumpling sheet metal, and at speed a scatter of glass and a rattle.
+function crash(k = .5) {
+  const ac = sfxContext(); if (!ac) return;
+  const t = ac.currentTime, g = .12 + .38 * k;
+  tone(ac, t, 95 + 30 * Math.random(), 38, .22 + .2 * k, g);
+  burst(ac, t, .18 + .25 * k, 'lowpass', 900, g * .9);
+  burst(ac, t, .12 + .2 * k, 'bandpass', 1500 + 600 * Math.random(), g * .55, .01, 1.2);
+  tone(ac, t, 340, 160, .16, g * .18, 'sawtooth', .02);
+  if (k > .35) {
+    for (let i = 0; i < 4; i++) burst(ac, t, .05 + .04 * Math.random(), 'highpass', 4500 + 2500 * Math.random(), g * .22, .04 + i * .045 + .03 * Math.random(), 2);
+    burst(ac, t, .4 * k, 'bandpass', 700, g * .25, .12, .9)
+  }
+}
 function step() {
   const ac = sfxContext(); if (!ac) return;
   burst(ac, ac.currentTime, .04, 'bandpass', 900 + Math.random() * 300, .035, 0, 1)
@@ -149,4 +163,4 @@ function sniper() {
   burst(ac, t, .5, 'lowpass', 500, .06, .4);
   burst(ac, t, .03, 'bandpass', 1400, .12, .8, 3)
 }
-export { beep, detClick, rifle, launch, boom, switchClick, pistol, aimClick, impact, cry, thud, step, punch, whoosh, smg, shotgun, sniper };
+export { beep, detClick, rifle, launch, boom, switchClick, pistol, aimClick, impact, cry, thud, crash, step, punch, whoosh, smg, shotgun, sniper };

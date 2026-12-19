@@ -142,4 +142,4 @@ The tests need Python, Playwright and Google Chrome. Run `npm run build`, then `
 
 ## Credits
 
-Street cars use the CC0 [Kenney Car Kit](https://kenney.nl/assets/car-kit). On foot, G or Enter next to a street car swaps it for the detailed car in its paint, and leaves your previous car parked there.
+Everyday street cars are CC0 models from Poly Pizza: [Car](https://poly.pizza/m/Cz6yDaUcM9), [Car](https://poly.pizza/m/unqqkULtRU), [Sports Car](https://poly.pizza/m/1mkmFkAz5v), [SUV](https://poly.pizza/m/xsMtZhBkxL) and [Pickup Truck](https://poly.pizza/m/qn4grQgHm8) by Quaternius, and [Car Hatchback](https://poly.pizza/m/BG0KAhmGDt) by Kay Lousberg. The taxi, police car and service vans use the CC0 [Kenney Car Kit](https://kenney.nl/assets/car-kit). Each spawn puts you in a random everyday model and paint. On foot, F or Enter next to a street car puts you at the wheel of that model and leaves your previous car parked there.

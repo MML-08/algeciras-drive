@@ -82,8 +82,13 @@ function makePassage([ids,name,bridge,half,lanes,start,end,xy]) {
   // and roundabouts at the foot of a ramp keep all their lanes.
   for (const {a,b,span} of track.sections)
     if (!span && max(abs(a.y-a.h),abs(b.y-b.h))>1)
-    for (const r of [-half,half])
-      localObstacle([a.x+a.u*r,a.z+a.v*r,b.x+b.u*r,b.z+b.v*r],'parapet');
+    for (const r of [-half,half]) {
+      // The parapet stands 1.1 m above the raised ramp (a cutting's is 1.1 m
+      // above the street), so a car in the air flies over it.
+      const wall=localObstacle([a.x+a.u*r,a.z+a.v*r,b.x+b.u*r,b.z+b.v*r],'parapet');
+      if (bridge) wall.top=max(a.y,b.y)+1.1;
+      else wall.height=1.1
+    }
   passages.set(id,track)
 }
 for (const entry of transport.spans) makePassage(entry);

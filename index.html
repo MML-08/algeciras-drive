@@ -33,9 +33,10 @@ body.flying #game{cursor:grab}body.flying #game:active{cursor:grabbing}
 .bindings{display:grid;grid-template-columns:max-content auto;gap:7px 17px;color:#cfdae1;font-size:15px;align-items:center;margin-bottom:18px}
 .bindings b{font-weight:600;color:white}
 #video{border-block:1px solid #ffffff24;padding:15px 0 13px;margin:0 0 15px}
-#quality{display:flex;gap:4px;padding-top:5px}
-#quality button{height:36px;margin:0;flex:1;font-size:15px;border-radius:8px;box-shadow:none}
-#quality button[aria-pressed=true]{color:var(--mint);background:#144642;border-color:#57f2ccbf}
+#controls{border-bottom:1px solid #ffffff24;padding:0 0 13px;margin:0 0 15px}
+#quality,#flyMouse{display:flex;gap:4px;padding-top:5px}
+#quality button,#flyMouse button{height:36px;margin:0;flex:1;font-size:15px;border-radius:8px;box-shadow:none}
+#quality button[aria-pressed=true],#flyMouse button[aria-pressed=true]{color:var(--mint);background:#144642;border-color:#57f2ccbf}
 #quality button:disabled{opacity:.42;cursor:default}
 #qualityInfo{font-size:14px;color:#c5d5e0;margin-top:8px;line-height:1.3}
 #menu footer{margin-top:16px;line-height:1.1;color:#acc3d2}
@@ -61,6 +62,7 @@ body.flying #game{cursor:grab}body.flying #game:active{cursor:grabbing}
 #toast,#keys{pointer-events:none}
 #cross{position:absolute;left:50%;top:50%;width:18px;height:18px;transform:translate(-50%,-50%);pointer-events:none;background:linear-gradient(#fff,#fff) center/2px 100% no-repeat,linear-gradient(#fff,#fff) center/100% 2px no-repeat;filter:drop-shadow(0 0 1px #000);opacity:.85;-webkit-mask:radial-gradient(circle,transparent 2px,#000 3px)}
 #cross[hidden]{display:none}
+#cross.locked{background:linear-gradient(#ff4b3a,#ff4b3a) center/2px 100% no-repeat,linear-gradient(#ff4b3a,#ff4b3a) center/100% 2px no-repeat;width:24px;height:24px}
 #toast{width:max-content;max-width:90vw;text-align:center}
 @media(min-width:851px) and (max-width:1100px){#keys{font-size:12px;padding:9px;gap:10px}}
 @media(max-width:600px){#menu{padding:18px}#location{max-width:calc(100vw - 210px)}#grade{white-space:normal}#location svg{display:none}#street{font-size:14px}#location small{letter-spacing:1px}#returnCar{padding:10px 12px;min-width:110px}}
@@ -139,6 +141,10 @@ WASD mover · E/Q subir y bajar · Mayús acelerar · Clic para capturar el rat�
 <div id="quality" role="group" aria-labelledby="graphicsLabel">
 <button data-quality="auto">Auto</button><button data-quality="lite">Lite</button><button data-quality="low">Low</button><button data-quality="high">High</button><button data-quality="2d">2D</button>
 </div><div id="qualityInfo" role="status"></div></div>
+<div id="controls"><small id="flyMouseLabel">MOUSE IN FLIGHT · UP</small>
+<div id="flyMouse" role="group" aria-labelledby="flyMouseLabel">
+<button data-fly="gta">Nose down (GTA)</button><button data-fly="normal">Nose up</button>
+</div></div>
 <button class="primary" id="resume">Resume drive</button>
 <button id="restart">Restart at the waterfront</button>
 <footer><a href="https://www.openstreetmap.org/copyright" target="_blank">Map data © OpenStreetMap contributors · ODbL</a>
