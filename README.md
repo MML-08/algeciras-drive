@@ -139,3 +139,7 @@ Run `python tools/transport.py` with city.js, raw.json and Shapely 2 to regenera
 Run `python tools/landform.py` after terrain.py to regenerate landform.js. It downloads two elevation cells, the SRTM tile and the local PNOA colour tiles once to the system temporary directory. The build uses only the generated files.
 
 The tests need Python, Playwright and Google Chrome. Run `npm run build`, then `python tools/smoke.py` for a driving, fast travel and graphics smoke test. It serves `dist/` on a local port. Use `--standalone` to test a copy of the portable file in an empty temporary directory, with Chrome offline and a check for external requests. The printed frame rate is a short local sample while driving along the waterfront. Run `python tools/benchmark.py` for several repeated camera paths in both graphics modes. Use `--short` for a quicker three-route comparison or `--standalone` for the portable file. These samples include scenery streaming and shader work and vary by computer and browser.
+
+## Credits
+
+Street cars use the CC0 [Kenney Car Kit](https://kenney.nl/assets/car-kit). On foot, G or Enter next to a street car swaps it for the detailed car in its paint, and leaves your previous car parked there.

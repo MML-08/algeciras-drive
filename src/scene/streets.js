@@ -14,8 +14,9 @@ function parked(x, z, a, paint) {
   const choice = floor(abs(sin(x * 13.97 + z * 2.7)) * 1234);
   const model = [0, 0, 1, 2, 4, 1, 2, 3, 0, 4, 2][choice%11];
   const length = parkedLengths[model];
-  solidBox(x, z, 1.82, length, a, 'vehicle');
+  const solid = solidBox(x, z, 1.82, length, a, 'vehicle');
   const car = {
+    solid,
     x,
     z,
     a,

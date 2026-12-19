@@ -176,6 +176,7 @@ document.addEventListener('mousemove',e=>{
 document.addEventListener('pointerlockchange',()=>{
   clickOrigin=drag=null;
   if (document.pointerLockElement) {
+    autoTry=false;
     if (!playing() || document.hidden) return releaseMouse();
     teleportNotice('Mouse captured · Esc to release')
   } else {
@@ -183,7 +184,23 @@ document.addEventListener('pointerlockchange',()=>{
     invalidate()
   }
 });
-document.addEventListener('pointerlockerror',()=>teleportNotice('Mouse capture unavailable · Drag to look'));
+document.addEventListener('pointerlockerror',()=>{
+  if (autoTry) return autoTry=false;
+  teleportNotice('Mouse capture unavailable · Drag to look')
+});
+// The mouse is captured by default. Browsers need a user gesture, so any
+// key press asks again until the player releases it with Esc.
+let wantLock=true, autoTry=false;
+function autoLock() {
+  if (!wantLock || !playing() || opening || document.hidden || document.pointerLockElement) return;
+  const canvas=$(hub.flat ? 'flat' : 'game');
+  if (!canvas.requestPointerLock) return;
+  autoTry=true;
+  try { canvas.requestPointerLock()?.catch?.(()=>{}) } catch { /* needs a gesture */ }
+}
+document.addEventListener('keydown',autoLock,true);
+document.addEventListener('pointerdown',()=>{ wantLock=true },true);
+document.addEventListener('click',()=>setTimeout(autoLock),true);
 for (const canvas of [$('game'),$('flat')]) {
   canvas.onpointerdown = e => {
     if (!playing() || e.button!==0) return;
@@ -595,6 +612,27 @@ function setText(id,value) {
   if (element.textContent!==String(value)) element.textContent=value
 }
 
+// A round F marker floats over the car the player can get into on foot.
+let hintPoint=null;
+function boardHint() {
+  const el=$('boardHint'), w=hub.walker;
+  let target=null;
+  if (w && !hub.flat && !mode) {
+    const street=hub.nearStreetCar?.(w.x,w.z,2.6);
+    if (hypot(w.x-x,w.z-z)<=boardingRange && accessibleFromCar(w.x,w.z)) target=[x,z,w.track];
+    else if (street) target=[street.car.x,street.car.z,w.track];
+  }
+  if (target) {
+    hintPoint??=new hub.T.Vector3();
+    hintPoint.set(target[0],deckHeight(target[0],target[1],target[2])+2.1,target[1]).project(hub.camera);
+    if (hintPoint.z<1) {
+      el.style.transform='translate('+((hintPoint.x+1)/2*innerWidth)+'px,'+((1-hintPoint.y)/2*innerHeight)+'px) translate(-50%,-50%)';
+      return el.hidden=false
+    }
+  }
+  el.hidden=true
+}
+
 function hud() {
   const X=hub.walker?.x ?? x, Z=hub.walker?.z ?? z, a=hub.walker?.yaw ?? angle;
   const track=hub.walker ? hub.walker.track : hub.carPassage;
@@ -609,7 +647,7 @@ function hud() {
     const d=hypot(X-x,Z-z), close=d<=boardingRange && accessibleFromCar(X,Z);
     $('carDirection').style.transform='rotate('+(atan2(x-X,Z-z)-a)+'rad)';
     setText('carDistance',d<1000 ? Math.round(d)+' m' : (d/1000).toFixed(1)+' km');
-    setText('carAction',close ? 'G · Get in' : 'R · Return')
+    setText('carAction',close ? 'F · Get in' : 'R · Return')
   } else {
     $('turbo').hidden=boost<=0;
     if (boost>0) $('pressure').style.transform='scaleX('+boost+')';
@@ -654,15 +692,15 @@ function updateControls() {
   $('resume').textContent=hub.walker ? 'Resume walk' : 'Resume drive';
   $('back').textContent=flight ? 'Volver al vuelo' : hub.walker ? 'Volver a caminar' : 'Volver a conducir';
   $('mapMe').title=flight || hub.walker ? 'Centrar en mi posición' : 'Centrar en el coche';
-  const hints=hub.walker ? [['WASD','Walk'],['Shift','Run'],['Click','Look'],['C',hub.flat ? 'Zoom' : 'View'],['G',action],['R','Return']] :
-    [['W S','Drive'],['A D','Steer'],['Shift','Turbo'],['Space','Brake'],['J','Jump'],['G',action],['M','Map']];
+  const hints=hub.walker ? [['WASD','Walk'],['Shift','Run'],['Click','Look'],['C',hub.flat ? 'Zoom' : 'View'],['F',action],['R','Return']] :
+    [['W S','Drive'],['A D','Steer'],['Shift','Turbo'],['Space','Brake'],['J','Jump'],['F',action],['M','Map']];
   $('keys').innerHTML=hints.map(([keys,label])=>'<span>'+keys.split(' ').map(k=>'<kbd>'+k+'</kbd>').join('')+' '+label+'</span>').join('');
   const bindings=hub.walker ? [['WASD','Walk'],['Shift','Run'],['Arrows / drag','Look around'],['R','Return to the car']] :
     [['W / S or ↑ ↓','Accelerate, brake &amp; reverse'],['A / D or ← →','Steer'],['Space','Handbrake'],['J','Jump'],['R','Return to the nearest road'],['Q / E or drag','Look around']];
   if (!hub.walker) bindings.push(['Shift / X','Turbo / downshift']);
-  bindings.push(['G or Enter',hub.walker ? 'Get back in near the car' : 'Get out when stopped'],['C',hub.flat ? 'Change zoom' : 'Change camera']);
+  bindings.push(['F or Enter',hub.walker ? 'Get back in near the car' : 'Get out when stopped'],['C',hub.flat ? 'Change zoom' : 'Change camera']);
   if ($('game').requestPointerLock) bindings.push(['Click / Esc','Capture / release mouse']);
-  if (!hub.flat) bindings.push(['F','Free flight']);
+  if (!hub.flat) bindings.push(['G','Free flight']);
   bindings.push(['M','Map &amp; fast travel'],['V','Toggle engine sound']);
   $('bindings').innerHTML=bindings.map(([hotkey,label])=>'<b>'+hotkey+'</b><span>'+label+'</span>').join('');
   miniX=undefined
@@ -725,9 +763,9 @@ window.onkeydown = e => {
   if (e.ctrlKey || e.metaKey || e.altKey) return;
   if ((k===' ' || k.startsWith('arrow')) && mode!=='pause') e.preventDefault();
   if (e.repeat) return;
-  if (k==='escape' && document.pointerLockElement) return releaseMouse();
+  if (k==='escape' && document.pointerLockElement) { wantLock=false; return releaseMouse() }
   if (k==='m') return menu('map');
-  if ((k==='f' && playing()) || (mode==='flight' && k==='escape')) return toggleFlight();
+  if ((k==='g' && playing()) || (mode==='flight' && k==='escape')) return toggleFlight();
   if (mode==='flight') {
     keys[k]=true;
     if (k==='h') $('flightHelp').hidden=document.body.classList.toggle('hideFlightHUD');
@@ -757,7 +795,7 @@ window.onkeydown = e => {
   }
   else if (k === 'v') $('sound').click();
   else if (!mode) {
-    if (k==='g' || k==='enter') {
+    if (k==='f' || k==='enter') {
       e.preventDefault();
       return toggleVehicle()
     }
@@ -847,7 +885,8 @@ function frame(now) {
       hudTime=now
     }
     if (force || hub.walker || airborne || flameActive || flameTime || boost || oldX!==x || oldZ!==z || oldAngle!==camAngle ||
-      oldSpeed!==speed || oldSteer!==steer || oldBrake!==braking || (!hub.flat && (hub.queue.length || hub.lastChunk==null || hub.face<6))) render()
+      oldSpeed!==speed || oldSteer!==steer || oldBrake!==braking || (!hub.flat && (hub.queue.length || hub.lastChunk==null || hub.face<6))) render();
+    boardHint()
   }
   updateSound();
   if (opening) {

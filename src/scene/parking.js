@@ -11,6 +11,9 @@ import { harbour, mirrorCamera } from './harbour.js';
 import { rinconcillo } from '../districts/rinconcillo.js';
 import { lightGLSL, sunUniforms, sunlight } from './daylight.js';
 import { motorSheet } from './motorworks.js';
+import { streetKinds, pickKind, loadStreetCars } from './streetcars.js';
+import { solidBox } from '../core/roam.js';
+register({ get nearStreetCar() { return nearStreetCar }, get boardStreetCar() { return boardStreetCar } });
 register({ get parkedFinish() { return parkedFinish }, get parkedModel() { return parkedModel }, set parkedModel(v) { parkedModel = v }, get fleetModels() { return fleetModels }, get fleetGroups() { return fleetGroups }, get localCars() { return localCars }, get fleetBatches() { return fleetBatches }, get fleetDraws() { return fleetDraws }, get collectCars() { return collectCars }, set collectCars(v) { collectCars = v }, get nearbyCars() { return nearbyCars }, set nearbyCars(v) { nearbyCars = v }, get viewFrustum() { return viewFrustum }, get viewProjection() { return viewProjection } });
 
 // A single material renders every parked car. Positive part numbers select
@@ -376,7 +379,7 @@ const fleetBatches = fleetModels.map((models,type) => {
   })
 });
 const fleetDraws=fleetBatches.flat();
-for (const c of parkedCars) {
+function placeCar(c) {
   const {x,z,a}=c, id=key(x,z);
   if (!fleetGroups.has(id)) fleetGroups.set(id,[]);
   fleetGroups.get(id).push(c);
@@ -390,6 +393,50 @@ for (const c of parkedCars) {
   c.color=col(c.paint);
   c.bounds=new T.Sphere(new T.Vector3(x,y+.84,z),2.85)
 }
+for (const c of parkedCars) {
+  c.kind=pickKind(c.x,c.z);
+  placeCar(c)
+}
+// Low-poly street cars load in the background. Until a type arrives, the
+// original models are drawn.
+const streetDraws=[];
+loadStreetCars(scene,parkedCars.length,i=>{
+  const k=streetKinds[i];
+  streetDraws.push(k.batch);
+  for (const c of parkedCars) if (c.kind===i && k.fixed) { c.paint=k.base.getHex(); c.color=col(c.paint) }
+  k.batch.userData.cars.length=0
+});
+const hasStreetCar=c=>streetKinds[c.kind].batch;
+
+// Nearest street car to a walking player, by distance to its footprint.
+function nearStreetCar(px,pz,range) {
+  let best=null;
+  for (const c of localCars) {
+    if (!hasStreetCar(c)) continue;
+    const dx=px-c.x, dz=pz-c.z, u=dx*cos(c.a)+dz*sin(c.a), v=dz*cos(c.a)-dx*sin(c.a);
+    const d=Math.hypot(max(0,abs(u)-.95),max(0,abs(v)-streetKinds[c.kind].length/2));
+    if (d<range && (!best || d<best.d)) best={car:c,d}
+  }
+  return best
+}
+
+// Swap places: the player's detailed car takes the street car's spot and
+// paint, and the street car becomes the previous car, left where it was.
+function boardStreetCar(c) {
+  const kind=streetKinds[c.kind];
+  const prev={x:hub.x,z:hub.z,a:hub.angle,paint:hub.carPaint.value.getHex(),kind:hub.carKind ?? 1};
+  const group=fleetGroups.get(key(c.x,c.z));
+  group?.splice(group.indexOf(c),1);
+  c.solid?.p.fill(1e7);
+  hub.x=c.x; hub.z=c.z; hub.angle=c.a;
+  hub.carPaint.value.set(c.paint);
+  hub.carKind=c.kind;
+  hub.car.scale.set(1,kind.tall,kind.length/4.46);
+  c.x=prev.x; c.z=prev.z; c.a=prev.a; c.paint=prev.paint; c.kind=prev.kind;
+  c.solid=solidBox(c.x,c.z,1.82,streetKinds[c.kind].length,c.a,'vehicle');
+  placeCar(c);
+  for (const b of streetDraws) b.userData.cars.length=0
+}
 
 function collectCars(k,r) {
   localCars.length=0;
@@ -400,7 +447,7 @@ function collectCars(k,r) {
 }
 
 function nearbyCars(eye,frustum) {
-  for (const batch of fleetDraws) {
+  for (const batch of fleetDraws.concat(streetDraws)) {
     batch.count=0;
     batch.userData.changed=false
   }
@@ -415,14 +462,15 @@ function nearbyCars(eye,frustum) {
       lite ? (d<23**2 ? 1 : 0) :
       low ? (d<19**2 ? 2 : d<61**2 ? 1 : 0) :
       d<27**2 ? 3 : d<49**2 ? 2 : d<105**2 ? 1 : 0;
-    const batch=fleetBatches[c.model][lod], i=batch.count++;
+    const street=hasStreetCar(c);
+    const batch=street ? streetKinds[c.kind].batch : fleetBatches[c.model][lod], i=batch.count++;
     if (batch.userData.cars[i]===c) continue;
     batch.userData.cars[i]=c;
     batch.setMatrixAt(i,c.matrix);
     batch.setColorAt(i,c.color);
     batch.userData.changed=true
   }
-  for (const batch of fleetDraws) {
+  for (const batch of fleetDraws.concat(streetDraws)) {
     batch.visible=batch.count>0;
     if (!batch.userData.changed) continue;
     for (const attr of [batch.instanceMatrix,batch.instanceColor]) {

@@ -67,6 +67,7 @@ function localObstacle(p, type = 'wall', rise) {
       solids.get(id).push(obstacle)
     }
   }
+  return obstacle
 }
 
 function solidBox(x, z, w, d, a = 0, type) {
@@ -79,7 +80,7 @@ function solidBox(x, z, w, d, a = 0, type) {
     ]) {
     p.push(x + .5 * (u * w * cos(a) - v * d * sin(a)), z + .5 * (u * w * sin(a) + v * d * cos(a)))
   }
-  localObstacle(p, type)
+  return localObstacle(p, type)
 }
 
 // Untyped circles are bollards when thin, otherwise trees, lamps and posts.

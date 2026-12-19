@@ -19,6 +19,11 @@
 body.flying > :not(#game,#flightHelp,#radar,nav,#overlay,#toast),
 body.flying nav > :not(#map),body.hideFlightHUD :is(nav,#radar){display:none!important}
 body.flying #game{cursor:grab}body.flying #game:active{cursor:grabbing}
+#boardHint{position:fixed;left:0;top:0;display:flex;flex-direction:column;align-items:center;gap:6px;pointer-events:none;z-index:5;will-change:transform}
+#boardHint[hidden]{display:none}
+#boardHint b{display:grid;place-items:center;width:46px;height:46px;border-radius:50%;background:rgba(10,20,30,.72);border:3px solid var(--mint);color:#fff;font-size:22px;box-shadow:0 0 0 6px rgba(80,230,190,.18);animation:boardPulse 1.4s ease-in-out infinite}
+#boardHint span{padding:3px 9px;border-radius:9px;background:rgba(10,20,30,.72);color:#fff;font-size:13px;letter-spacing:.5px}
+@keyframes boardPulse{50%{box-shadow:0 0 0 12px rgba(80,230,190,0)}}
 #flightHelp{position:fixed;left:calc(var(--pad) + 230px);bottom:var(--pad);right:var(--pad);width:fit-content;padding:14px 18px;font-size:15px;line-height:1.55;pointer-events:none}
 @media(max-width:850px){#flightHelp{left:calc(var(--pad) + 130px);bottom:80px;font-size:12px;padding:10px}}
 #flightHelp strong{color:var(--mint);letter-spacing:1px;margin-right:12px}
@@ -105,12 +110,13 @@ body[data-loading] > :not(#intro){visibility:hidden}
   <footer><b id="percent">4%</b><span role="status" id="stage">Loading streets…</span><div id="progress"><i></i></div></footer>
 </section>
 <canvas id="game"></canvas><canvas id="flat" hidden></canvas>
+<div id="boardHint" hidden><b>F</b><span>Get in</span></div>
 <div class="glass" id="flightHelp" hidden><strong>CÁMARA LIBRE</strong><span id="flightPosition"></span><br>
 WASD mover · E/Q subir y bajar · Mayús acelerar · Clic para capturar el ratón · Esc para soltarlo<br>
-1 Reconquista · 2 Plaza Alta · 3 Mercado · M mapa y teletransporte · H ocultar · F conducir aquí</div>
+1 Reconquista · 2 Plaza Alta · 3 Mercado · M mapa y teletransporte · H ocultar · G conducir aquí</div>
 <div id="location" class="glass"><svg viewBox="0 0 24 24"><path d="M20 10c0 5-8 12-8 12S4 15 4 10a8 8 0 1 1 16 0Z"/><circle cx="12" cy="10" r="3"/></svg><div><small>ALGECIRAS · CÁDIZ</small><div id="street">Paseo Juan Pérez Arriate</div><div id="grade" title="Elevation and grade"></div></div></div>
 <nav>
-<button id="vehicle" title="Get out (G)" aria-label="Get out of car" aria-pressed="false"><svg viewBox="0 0 24 24"><path d="M4 20V10l4-6h10a2 2 0 0 1 2 2v14H4ZM4 11h16M9 15h3M15 4v7"/></svg></button>
+<button id="vehicle" title="Get out (F)" aria-label="Get out of car" aria-pressed="false"><svg viewBox="0 0 24 24"><path d="M4 20V10l4-6h10a2 2 0 0 1 2 2v14H4ZM4 11h16M9 15h3M15 4v7"/></svg></button>
 <button id="sound"  title="Toggle sound (V)" aria-label="Toggle sound"><svg viewBox="0 0 24 24"><path d="M3 9h4l5-4v14l-5-4H3Z"/><path id="waves" d="m16 10 5 5m0-5-5 5"/></svg></button>
 <button id="map" title="Mapa y teletransporte (M)" aria-label="Mapa y teletransporte"><svg viewBox="0 0 24 24"><path d="m2 6 7-3 6 3 7-3v15l-7 3-6-3-7 3Zm7-3v15m6-12v15"/></svg></button>
 <button id="pause" title="Pause (Esc)" aria-label="Pause"><svg viewBox="0 0 24 24" fill="currentColor"><path style="stroke-width:4" d="M8 5v14m8-14v14"/></svg></button>
@@ -118,7 +124,7 @@ WASD mover · E/Q subir y bajar · Mayús acelerar · Clic para capturar el rat�
 <button id="radar" title="Abrir mapa · Clic derecho para teletransportarte"><canvas id="mini" width="420" height="420"></canvas></button>
 <div class="glass" id="turbo" hidden>TURBO<div><i id="pressure"></i></div></div>
 <div id="dial" class="glass"><canvas id="gauge" width="400" height="400"></canvas><div id="speed">0</div><small>KM/H</small><b id="gear">N</b></div>
-<button id="returnCar" class="glass" title="Return to car (R)"><svg id="carDirection" viewBox="0 0 24 24"><path d="m12 2 8 19-8-4-8 4Z" fill="currentColor"/></svg><small>PARKED CAR</small><b id="carDistance"></b><span id="carAction">G · Get in</span></button>
+<button id="returnCar" class="glass" title="Return to car (R)"><svg id="carDirection" viewBox="0 0 24 24"><path d="m12 2 8 19-8-4-8 4Z" fill="currentColor"/></svg><small>PARKED CAR</small><b id="carDistance"></b><span id="carAction">F · Get in</span></button>
 <div class="glass" id="keys"></div>
 <div id="touch"><button data-key="a">◀</button><button data-key="d">▶</button><button data-key="shift">Run</button><button data-key="j">Jump</button><button id="cameraView" aria-label="Change camera"><svg viewBox="0 0 24 24"><path d="M3 7h5l2-3h4l2 3h5v13H3Z"/><circle cx="12" cy="13" r="4"/></svg></button><button style="margin-left:auto" data-key="s">▼</button><button data-key="w">▲</button></div>
 <div id="toast" class="glass" hidden></div>

@@ -40,7 +40,11 @@ function exitSpot() {
 function toggleVehicle(recall=false) {
   if (hub.mode) return;
   if (walker) {
-    if (!recall && !accessibleFromCar(walker.x,walker.z)) {
+    const street=recall ? null : hub.nearStreetCar?.(walker.x,walker.z,2.6);
+    const own=hypot(walker.x-hub.x,walker.z-hub.z);
+    const ownBox=hypot(max(0,abs((walker.x-hub.x)*cos(hub.angle)+(walker.z-hub.z)*sin(hub.angle))-1),max(0,abs((walker.z-hub.z)*cos(hub.angle)-(walker.x-hub.x)*sin(hub.angle))-2.23));
+    if (street && (own>boardingRange || street.d<ownBox)) hub.boardStreetCar(street.car);
+    else if (!recall && !accessibleFromCar(walker.x,walker.z)) {
       hub.teleportNotice('Walk up to the car or press R to return');
       return
     }
@@ -59,7 +63,7 @@ function toggleVehicle(recall=false) {
     }
     const yaw=atan2(hub.x-spot.x,spot.z-hub.z);
     const pitch=atan2(deckHeight(hub.x,hub.z,carPassage)-deckHeight(spot.x,spot.z,carPassage)-.92,hypot(hub.x-spot.x,hub.z-spot.z));
-    walker={...spot,yaw,pitch,heading:yaw,thirdPerson:false,stride:0,moving:false};
+    walker={...spot,yaw,pitch,heading:yaw,thirdPerson:true,stride:0,moving:false};
     hub.near=roadName(spot.x,spot.z,spot.track);
     $('keys').style.opacity=1;
     hub.moved=0
