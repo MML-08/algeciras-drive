@@ -80,8 +80,8 @@ const accesoNorte = (() => {
   // before it looks at the decks, so a bridge over the bay could not be driven.
   // Let a deck that is a bridge carry traffic over such points.
   const groundMove = hub.resolveMove;
-  hub.resolveMove = function (X, Z, a, placing = false, walking = false, current = null) {
-    const hit = groundMove(X, Z, a, placing, walking, current);
+  hub.resolveMove = function (X, Z, a, placing = false, walking = false, current = null, lift = 0) {
+    const hit = groundMove(X, Z, a, placing, walking, current, lift);
     if (hit) return hit;
     const deck = roadMove(X, Z, a, placing, walking, current);
     return deck && deck.track.bridge ? deck : hit

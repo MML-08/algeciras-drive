@@ -178,8 +178,8 @@ function roadName(X,Z,track) {
   if (!track) return nearest(X,Z);
   return {x:X,z:Z,dist:0,s:{w:track.half*2,name:track.name}}
 }
-function trackClearance(X,Z,yaw,distance,track) {
-  if (!track || track.bridge) return cameraClearance(X,Z,yaw,distance);
+function trackClearance(X,Z,yaw,distance,track,y) {
+  if (!track || track.bridge) return cameraClearance(X,Z,yaw,distance,y);
   const u=-sin(yaw),v=cos(yaw);
   for (let d=.4;d<=distance;d+=.3) {
     const hit=projectRoad(X+d*u,Z+d*v,track,1);

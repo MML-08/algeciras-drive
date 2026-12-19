@@ -2,14 +2,18 @@ import { hub, register } from '../core/hub.js';
 import { finishOpening, loadStage, opening } from '../loading.js';
 import { elevation, elevations, gridWidth } from '../core/terrain.js';
 import { $, PI, abs, atan2, cos, hypot, max, min, nearest, routes, sin } from '../core/network.js';
-import { freeSpot, resolveMove } from '../core/roam.js';
+import { freeSpot, insideBuilding, overWater, resolveMove, standHeight } from '../core/roam.js';
 import { applyGraphics, loading3D, quality, ready3D, resetSamples, resize, sampleFrame, showQuality } from '../core/graphics.js';
 import { deckHeight, projectRoad, roadName, roadSlope, trackClearance } from '../core/roadworks.js';
 import { drawFlat, landPaths, localRoutes, outlinePath, routePath, seaPath } from './flat.js';
 import { accessibleFromCar, boardingRange, toggleVehicle, walkCamera, walkStep } from './walking.js';
-import { boost, deceleration, downshift, flameStrength, flameTime, gearLabel, maxKmh, powertrain, resetEngine, updateSound } from '../vehicle/engine.js';
+import { boost, deceleration, downshift, flameStrength, flameTime, gearLabel, maxKmh, powertrain, resetEngine, turboSpeed, updateSound } from '../vehicle/engine.js';
 register({ get x() { return x }, set x(v) { x = v }, get z() { return z }, set z(v) { z = v }, get angle() { return angle }, set angle(v) { angle = v }, get camAngle() { return camAngle }, set camAngle(v) { camAngle = v }, get speed() { return speed }, set speed(v) { speed = v }, get steer() { return steer }, set steer(v) { steer = v }, get near() { return near }, set near(v) { near = v }, get mode() { return mode }, set mode(v) { mode = v }, get view() { return view }, set view(v) { view = v }, get keys() { return keys }, set keys(v) { keys = v }, get overview() { return overview }, set overview(v) { overview = v }, get spawn() { return spawn }, set spawn(v) { spawn = v }, get reset() { return reset }, set reset(v) { reset = v }, get moved() { return moved }, set moved(v) { moved = v }, get drag() { return drag }, set drag(v) { drag = v }, get orbit() { return orbit }, set orbit(v) { orbit = v }, get flight() { return flight }, set flight(v) { flight = v }, get playerPosition() { return playerPosition }, set playerPosition(v) { playerPosition = v }, get playerHeading() { return playerHeading }, set playerHeading(v) { playerHeading = v }, get playing() { return playing }, set playing(v) { playing = v }, get toggleFlight() { return toggleFlight }, set toggleFlight(v) { toggleFlight = v }, get fly() { return fly }, set fly(v) { fly = v }, get clickOrigin() { return clickOrigin }, set clickOrigin(v) { clickOrigin = v }, get lookAround() { return lookAround }, set lookAround(v) { lookAround = v }, get releaseMouse() { return releaseMouse }, set releaseMouse(v) { releaseMouse = v }, get braking() { return braking }, set braking(v) { braking = v }, get turningCamera() { return turningCamera }, set turningCamera(v) { turningCamera = v }, get setBrake() { return setBrake }, set setBrake(v) { setBrake = v }, get drive() { return drive }, set drive(v) { drive = v }, get render() { return render }, set render(v) { render = v }, get chaseCamera() { return chaseCamera }, set chaseCamera(v) { chaseCamera = v }, get mapCanvas() { return mapCanvas }, get mapX() { return mapX }, set mapX(v) { mapX = v }, get mapZ() { return mapZ }, set mapZ(v) { mapZ = v }, get contours() { return contours }, set contours(v) { contours = v }, get getContours() { return getContours }, set getContours(v) { getContours = v }, get drawMap() { return drawMap }, set drawMap(v) { drawMap = v }, get mapHome() { return mapHome }, get atlasView() { return atlasView }, set atlasView(v) { atlasView = v }, get pins() { return pins }, set pins(v) { pins = v }, get gps() { return gps }, set gps(v) { gps = v }, get gaugeSpeed() { return gaugeSpeed }, set gaugeSpeed(v) { gaugeSpeed = v }, get miniX() { return miniX }, set miniX(v) { miniX = v }, get miniZ() { return miniZ }, set miniZ(v) { miniZ = v }, get miniAngle() { return miniAngle }, set miniAngle(v) { miniAngle = v }, get setText() { return setText }, set setText(v) { setText = v }, get hud() { return hud }, set hud(v) { hud = v }, get updateMini() { return updateMini }, set updateMini(v) { updateMini = v }, get updateControls() { return updateControls }, set updateControls(v) { updateControls = v }, get closeMenu() { return closeMenu }, set closeMenu(v) { closeMenu = v }, get menu() { return menu }, set menu(v) { menu = v }, get changeCamera() { return changeCamera }, set changeCamera(v) { changeCamera = v }, get frameId() { return frameId }, set frameId(v) { frameId = v }, get last() { return last }, set last(v) { last = v }, get hudTime() { return hudTime }, set hudTime(v) { hudTime = v }, get dirty() { return dirty }, set dirty(v) { dirty = v }, get stopFrames() { return stopFrames }, set stopFrames(v) { stopFrames = v }, get wake() { return wake }, set wake(v) { wake = v }, get invalidate() { return invalidate }, set invalidate(v) { invalidate = v }, get frame() { return frame }, set frame(v) { frame = v }, get places() { return places }, get mapPosition() { return mapPosition }, set mapPosition(v) { mapPosition = v }, get chosen() { return chosen }, set chosen(v) { chosen = v }, get mapDrag() { return mapDrag }, set mapDrag(v) { mapDrag = v }, get mapHelp() { return mapHelp }, get zoomAtlas() { return zoomAtlas }, set zoomAtlas(v) { zoomAtlas = v }, get toastTimer() { return toastTimer }, set toastTimer(v) { toastTimer = v }, get teleportNotice() { return teleportNotice }, set teleportNotice(v) { teleportNotice = v }, get clearTarget() { return clearTarget }, set clearTarget(v) { clearTarget = v }, get targetAt() { return targetAt }, set targetAt(v) { targetAt = v }, get placeMarker() { return placeMarker }, set placeMarker(v) { placeMarker = v }, get chooseTarget() { return chooseTarget }, set chooseTarget(v) { chooseTarget = v }, get teleport() { return teleport }, set teleport(v) { teleport = v } });
 
+// Vertical state: the car's height, its vertical speed and whether it is in
+// the air. cy is null until the car is next placed on the ground.
+let cy = null, vy = 0, airborne = false, jumpHeld = false, thrust = 0, airPitch = 0;
+const GRAVITY = 14, JUMP = 6.4, THRUST = 18;
 let x, z, angle, camAngle, speed, steer, near, mode = '',
   view = 0,
   keys = {};
@@ -23,6 +27,8 @@ function spawn(X = -660, Z = -1050, a, look) {
   let s = near.s;
   angle = camAngle = a ?? atan2(s.X - s.x, s.z - s.Z);
   speed = steer = 0;
+  cy = null;
+  airborne = false;
   hub.carPassage=null;
   resetEngine();
   if (X === -660) x += 1.95;
@@ -216,27 +222,52 @@ function setBrake(on) {
   if (ready3D) hub.lampStrength.value=on ? 1 : 0
 }
 
+function groundHeight() {
+  const base=deckHeight(x,z,hub.carPassage);
+  return hub.carPassage ? base : standHeight(x,z,base,cy ?? base)
+}
+
 function drive(dt, updateRoad=true) {
   const brake=keys.s || keys.arrowdown, hand=keys[' '];
-  const turbo=keys.shift && !brake && !hand && speed>=0;
+  // In the air W/S and the arrows tilt the nose instead, so Shift alone fires the jet.
+  const turbo=keys.shift && (airborne || !brake && !hand && speed>=0);
   const gas=keys.w || keys.arrowup || turbo;
   let input = Number(!!(keys.d || keys.arrowright)) - Number(!!(keys.a || keys.arrowleft));
   const response=input ? 16/(1+abs(speed)*.013) : 19;
   steer += (input-steer)*min(1,dt*response);
   if (abs(input-steer)<.001) steer=input;
-  const grade=roadSlope(x,z,angle,4,hub.carPassage);
+  if (cy===null) {
+    cy=groundHeight();
+    vy=0;
+    airborne=false
+  }
+  const grade=airborne ? 0 : roadSlope(x,z,angle,4,hub.carPassage);
+  // The wheels only push, brake and steer on the ground; in the air the car
+  // keeps its momentum and turns slowly.
+  const flying=speed;
   powertrain(dt,grade,gas,brake,hand,turbo);
-  setBrake(!!(hand || brake));
+  // In the air the turbo jet alone propels the car, along its nose.
+  thrust=airborne && turbo ? boost : 0;
+  if (airborne) {
+    const tilt=Number(!!(keys.arrowup || keys.w))-Number(!!(keys.arrowdown || keys.s));
+    airPitch=max(-1.1,min(1.1,airPitch+tilt*1.6*dt));
+    speed=min(turboSpeed*1.2,flying*(1-.03*dt)+thrust*THRUST*cos(airPitch)*dt)
+  }
+  setBrake(!airborne && !!(hand || brake));
   // Fast turn-in for city corners. Taper the maximum steering angle gently
   // through the cruising gears, then limit lateral acceleration at top speed.
   const v=abs(speed);
   const yawRate=min(v*.28,2.45/(1+.032*v),45/max(1,v));
-  angle+=steer*Math.sign(speed)*yawRate*(hand ? 1.42 : 1)*dt;
+  // A/D and the arrows aim the car in the air, whatever its speed.
+  angle+=airborne ? steer*1.9*dt : steer*Math.sign(speed)*yawRate*(hand ? 1.42 : 1)*dt;
   if (speed !== 0) {
     const advance = speed * dt / Math.sqrt(1 + grade * grade);
     const X = x + sin(angle) * advance,
       Z = z - cos(angle) * advance;
-    const result = resolveMove(X,Z,angle,false,false,hub.carPassage);
+    const lift = hub.carPassage ? 0 : cy-deckHeight(X,Z,null);
+    let result = resolveMove(X,Z,angle,false,false,hub.carPassage,lift);
+    // A car coming down beside a building hits its wall rather than passing in.
+    if (result && airborne && !result.track && insideBuilding(result.x,result.z,cy)) result = {x, z, contact: true};
     if (!result) speed = 0;
     else {
       if (result.contact) {
@@ -250,6 +281,7 @@ function drive(dt, updateRoad=true) {
       if (updateRoad) near=roadName(x,z,hub.carPassage)
     }
   }
+  vertical(dt,grade);
   if (gas || brake || input || keys.q || keys.e || drag !== null) overview = null;
   let target = overview ?? (angle + orbit + ((keys.e ? 1 : 0) - (keys.q ? 1 : 0)) * 1.28);
   const diff=atan2(sin(target - camAngle),cos(target - camAngle));
@@ -263,13 +295,58 @@ function drive(dt, updateRoad=true) {
 
 }
 
+// Follow the ground, leave it over crests, kerbs and ramps, jump with J and
+// land with a small bounce. Decks (bridges, tunnels, ramps) keep the car on.
+function vertical(dt,grade) {
+  const ground=groundHeight();
+  const jump=keys.j && !jumpHeld;
+  jumpHeld=!!keys.j;
+  if (hub.carPassage) {
+    cy=ground;
+    vy=speed*grade;
+    airborne=false;
+    return
+  }
+  if (!airborne) {
+    if (jump) {
+      airborne=true;
+      vy=max(vy,0)+JUMP
+    } else if (ground < cy+vy*dt-.06) airborne=true;
+    if (airborne) airPitch=Math.atan(grade)
+    else {
+      cy=ground;
+      vy=speed*grade/Math.sqrt(1+grade*grade);
+      return
+    }
+  }
+  vy+=(thrust*THRUST*sin(airPitch)-GRAVITY)*dt;
+  cy+=vy*dt;
+  if (cy<=ground) {
+    const impact=-vy;
+    cy=ground;
+    // Down in the water: pull the car out at the nearest road.
+    if (overWater(x,z)) {
+      reset();
+      teleportNotice('Rescatado del agua');
+      return
+    }
+    if (impact>5) {
+      vy=impact*.22;
+      speed*=.94
+    } else {
+      airborne=false;
+      vy=speed*grade
+    }
+  }
+}
+
 function render() {
   if (hub.flat) return drawFlat();
   const px=hub.walker?.x ?? x, pz=hub.walker?.z ?? z;
   hub.refresh(px,pz);
-  const altitude=deckHeight(x,z,hub.carPassage), groundHeight=hub.walker ? deckHeight(px,pz,hub.walker.track) : altitude;
+  const altitude=cy ?? deckHeight(x,z,hub.carPassage), groundHeight=hub.walker ? deckHeight(px,pz,hub.walker.track) : altitude;
   hub.scene.fog.color.setHex(groundHeight>95 ? 0x929f9d : 0xb8cdd8);
-  const pitch = Math.atan(roadSlope(x,z,angle,2,hub.carPassage));
+  const pitch = airborne ? airPitch : Math.atan(roadSlope(x,z,angle,2,hub.carPassage));
   const bank = Math.atan(roadSlope(x,z,angle+PI/2,2.4,hub.carPassage));
   hub.reversing.value=speed<-.1 ? 1 : 0;
   hub.car.position.set(x, altitude + .04, z);
@@ -299,7 +376,7 @@ function chaseCamera(altitude) {
     dist=min(dist,6.6);
     height=min(height,view ? 3.65 : 2.84)
   }
-  let clearance=trackClearance(x,z,camAngle,dist,hub.carPassage);
+  let clearance=trackClearance(x,z,camAngle,dist,hub.carPassage,altitude+height-1);
   let tilt = Math.atan2(height - 1.6, clearance) - Math.atan2(height - 1.6, dist);
   dist = clearance;
   const cx = x - sin(camAngle) * dist,
@@ -564,10 +641,10 @@ function updateControls() {
   $('back').textContent=flight ? 'Volver al vuelo' : hub.walker ? 'Volver a caminar' : 'Volver a conducir';
   $('mapMe').title=flight || hub.walker ? 'Centrar en mi posición' : 'Centrar en el coche';
   const hints=hub.walker ? [['WASD','Walk'],['Shift','Run'],['Click','Look'],['C',hub.flat ? 'Zoom' : 'View'],['G',action],['R','Return']] :
-    [['W S','Drive'],['A D','Steer'],['Shift','Turbo'],['Space','Brake'],['G',action],['M','Map']];
+    [['W S','Drive'],['A D','Steer'],['Shift','Turbo'],['Space','Brake'],['J','Jump'],['G',action],['M','Map']];
   $('keys').innerHTML=hints.map(([keys,label])=>'<span>'+keys.split(' ').map(k=>'<kbd>'+k+'</kbd>').join('')+' '+label+'</span>').join('');
   const bindings=hub.walker ? [['WASD','Walk'],['Shift','Run'],['Arrows / drag','Look around'],['R','Return to the car']] :
-    [['W / S or ↑ ↓','Accelerate, brake &amp; reverse'],['A / D or ← →','Steer'],['Space','Handbrake'],['R','Return to the nearest road'],['Q / E or drag','Look around']];
+    [['W / S or ↑ ↓','Accelerate, brake &amp; reverse'],['A / D or ← →','Steer'],['Space','Handbrake'],['J','Jump'],['R','Return to the nearest road'],['Q / E or drag','Look around']];
   if (!hub.walker) bindings.push(['Shift / X','Turbo / downshift']);
   bindings.push(['G or Enter',hub.walker ? 'Get back in near the car' : 'Get out when stopped'],['C',hub.flat ? 'Change zoom' : 'Change camera']);
   if ($('game').requestPointerLock) bindings.push(['Click / Esc','Capture / release mouse']);
@@ -750,12 +827,12 @@ function frame(now) {
     if (hub.walker) near=roadName(hub.walker.x,hub.walker.z,hub.walker.track);
     const input=keys.w || keys.s || keys.arrowup || keys.arrowdown;
     moving=hub.walker ? !!(input || keys.a || keys.d || keys.q || keys.e || keys.arrowleft || keys.arrowright) :
-      !!(speed || input || keys.shift || boost || flameTime || turningCamera || steer!==oldSteer);
+      !!(speed || input || airborne || keys.shift || boost || flameTime || turningCamera || steer!==oldSteer);
     if (force || !moving || now-hudTime>65) {
       hud();
       hudTime=now
     }
-    if (force || hub.walker || flameActive || flameTime || boost || oldX!==x || oldZ!==z || oldAngle!==camAngle ||
+    if (force || hub.walker || airborne || flameActive || flameTime || boost || oldX!==x || oldZ!==z || oldAngle!==camAngle ||
       oldSpeed!==speed || oldSteer!==steer || oldBrake!==braking || (!hub.flat && (hub.queue.length || hub.lastChunk==null || hub.face<6))) render()
   }
   updateSound();
@@ -978,6 +1055,8 @@ function teleport(spot) {
   }
   near=roadName(spot.x,spot.z,spot.track);
   speed=steer=0;
+  cy=null;
+  airborne=false;
   resetEngine();
   if (!hub.flat) hub.lastChunk=null;
   closeMenu();

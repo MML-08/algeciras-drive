@@ -188,7 +188,7 @@ import { streetPoint } from '../districts/paseo.js';
   for (const ring of rings) {
     add(ring.cx, ring.cz, detail => island(ring, detail));
     // A kerbed island is solid, yet stays clear of the drivable ring.
-    if (ring.ri >= 3) solidCircle(ring.cx, ring.cz, ring.ri - .15);
+    if (ring.ri >= 3) solidCircle(ring.cx, ring.cz, ring.ri - .15, 'kerb');
     for (const {route, end} of ring.ends) {
       const w = roadWidth(end ? route.parts.at(-1) : route.parts[0]);
       if (route.oneWay || w < 8.5) continue;
@@ -210,7 +210,7 @@ import { streetPoint } from '../districts/paseo.js';
       const sp = {x: p.x, z: p.z, dx: end ? -(q.x - p.x) / dist : (q.x - p.x) / dist, dz: end ? -(q.z - p.z) / dist : (q.z - p.z) / dist, len};
       // t=0 is the ring end (wide), t=1 the tapered tail: direction runs away from the ring.
       add(sp.x, sp.z, () => splitter(sp));
-      solidBox(sp.x, sp.z, len - 1.2, .8, atan2(sp.dz, sp.dx));
+      solidBox(sp.x, sp.z, len - 1.2, .8, atan2(sp.dz, sp.dx), 'kerb');
       (ring.splitters ||= []).push(sp)
     }
   }

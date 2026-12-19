@@ -48,7 +48,7 @@ body.flying #game{cursor:grab}body.flying #game:active{cursor:grabbing}
 @media(max-height:500px){#turbo{width:92px;bottom:172px;padding:5px 9px}}
 #vehicle[aria-pressed=true]{color:var(--mint)}
 #touch button{flex-shrink:1}
-#touch [data-key=shift]{font-size:16px}
+#touch [data-key=shift],#touch [data-key=j]{font-size:16px}
 #touch #cameraView{font-size:18px}
 @media(min-width:950px) and (pointer:fine){body.cockpit:not(.flying) #dial{display:none}}
 #flat,#game{cursor:grab}
@@ -120,7 +120,7 @@ WASD mover · E/Q subir y bajar · Mayús acelerar · Clic para capturar el rat�
 <div id="dial" class="glass"><canvas id="gauge" width="400" height="400"></canvas><div id="speed">0</div><small>KM/H</small><b id="gear">N</b></div>
 <button id="returnCar" class="glass" title="Return to car (R)"><svg id="carDirection" viewBox="0 0 24 24"><path d="m12 2 8 19-8-4-8 4Z" fill="currentColor"/></svg><small>PARKED CAR</small><b id="carDistance"></b><span id="carAction">G · Get in</span></button>
 <div class="glass" id="keys"></div>
-<div id="touch"><button data-key="a">◀</button><button data-key="d">▶</button><button data-key="shift">Run</button><button id="cameraView" aria-label="Change camera"><svg viewBox="0 0 24 24"><path d="M3 7h5l2-3h4l2 3h5v13H3Z"/><circle cx="12" cy="13" r="4"/></svg></button><button style="margin-left:auto" data-key="s">▼</button><button data-key="w">▲</button></div>
+<div id="touch"><button data-key="a">◀</button><button data-key="d">▶</button><button data-key="shift">Run</button><button data-key="j">Jump</button><button id="cameraView" aria-label="Change camera"><svg viewBox="0 0 24 24"><path d="M3 7h5l2-3h4l2 3h5v13H3Z"/><circle cx="12" cy="13" r="4"/></svg></button><button style="margin-left:auto" data-key="s">▼</button><button data-key="w">▲</button></div>
 <div id="toast" class="glass" hidden></div>
 <a id="credit" href="https://www.ign.es/web/ign/portal/ide-area-nodo-ide-ign" target="_blank">Relieve y ortofoto derivados de MDT y PNOA © IGN · CC BY 4.0</a>
 <div id="overlay" hidden><section class="glass panel" id="menu">

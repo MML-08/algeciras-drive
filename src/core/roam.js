@@ -1,14 +1,19 @@
 import { hub, register } from './hub.js';
-import { elevation, elevations } from './terrain.js';
+import { elevation, elevations, gridDepth, gridWidth } from './terrain.js';
 import { PI, areas, buildings, cos, floor, hypot, key, max, min, nearest, sea, sin } from './network.js';
 import { perimeter } from '../data/boundary.js';
-register({ get solids() { return solids }, get borderBands() { return borderBands }, get obstacleCell() { return obstacleCell }, get insideRing() { return insideRing }, set insideRing(v) { insideRing = v }, get insideTown() { return insideTown }, set insideTown(v) { insideTown = v }, get localObstacle() { return localObstacle }, set localObstacle(v) { localObstacle = v }, get solidBox() { return solidBox }, set solidBox(v) { solidBox = v }, get solidCircle() { return solidCircle }, set solidCircle(v) { solidCircle = v }, get noObstacles() { return noObstacles }, get cameraClearance() { return cameraClearance }, set cameraClearance(v) { cameraClearance = v }, get resolveMove() { return resolveMove }, set resolveMove(v) { resolveMove = v }, get freeSpot() { return freeSpot }, set freeSpot(v) { freeSpot = v } });
+register({ get solids() { return solids }, get borderBands() { return borderBands }, get obstacleCell() { return obstacleCell }, get insideRing() { return insideRing }, set insideRing(v) { insideRing = v }, get insideTown() { return insideTown }, set insideTown(v) { insideTown = v }, get localObstacle() { return localObstacle }, set localObstacle(v) { localObstacle = v }, get solidBox() { return solidBox }, set solidBox(v) { solidBox = v }, get solidCircle() { return solidCircle }, set solidCircle(v) { solidCircle = v }, get noObstacles() { return noObstacles }, get cameraClearance() { return cameraClearance }, set cameraClearance(v) { cameraClearance = v }, get resolveMove() { return resolveMove }, set resolveMove(v) { resolveMove = v }, get freeSpot() { return freeSpot }, set freeSpot(v) { freeSpot = v }, get standHeight() { return standHeight }, get overWater() { return overWater }, get insideBuilding() { return insideBuilding } });
 
 // Driving is independent of the street index. Test a short capsule against
 // nearby edges, including when there are no mapped roads for kilometres.
 const solids = new Map(),
   borderBands = new Map();
 const obstacleCell = 20;
+// How high each kind of obstacle stands, so a car in the air clears the low
+// ones. Kerbs are mounted rather than avoided.
+const KERB = .17, ROOF_STEP = .6;
+const heights = { building: Infinity, limit: Infinity, parapet: Infinity,
+  guardrail: .85, water: .3, vehicle: 1.45, kerb: KERB, wall: 1.1, post: 3 };
 
 function insideRing(x, z, ring) {
   let inside = false;
@@ -17,6 +22,11 @@ function insideRing(x, z, ring) {
       x < (ring[j] - ring[i]) * (z - ring[i + 1]) / (ring[j + 1] - ring[i + 1]) + ring[i]) inside = !inside;
   }
   return inside
+}
+
+// The car may leave the town outline: only the end of the terrain stops it.
+function insideWorld(x, z) {
+  return x > -10530 && x < -10560 + (gridWidth - 6) * 6 && z > -5610 && z < -5640 + (gridDepth - 6) * 6
 }
 
 function insideTown(x, z) {
@@ -29,7 +39,7 @@ function insideTown(x, z) {
   return inside
 }
 
-function localObstacle(p, type = 'wall') {
+function localObstacle(p, type = 'wall', rise) {
   let left = Infinity,
     top = Infinity,
     right = -Infinity,
@@ -43,6 +53,8 @@ function localObstacle(p, type = 'wall') {
   const obstacle = {
     p,
     type,
+    height: heights[type] ?? 1.1,
+    rise,
     left: left - 3,
     right: right + 3,
     top: top - 3,
@@ -70,10 +82,48 @@ function solidBox(x, z, w, d, a = 0, type) {
   localObstacle(p, type)
 }
 
-function solidCircle(x, z, r) {
+// Untyped circles are bollards when thin, otherwise trees, lamps and posts.
+function solidCircle(x, z, r, type = r < .2 ? 'wall' : 'post') {
   const p = [];
   for (let i = 0; i < 24; i++) p.push(x + r * cos(i * PI / 12), z + r * sin(i * PI / 12));
-  localObstacle(p)
+  localObstacle(p, type)
+}
+
+// Height the car rests on at a point: the ground, a kerbed island, or the
+// roof of a building whose top is less than ROOF_STEP above y (the car's
+// height), so a car that reaches a roof edge just below it climbs on.
+function standHeight(X, Z, base, y = -Infinity) {
+  let h = base;
+  const list = solids.get(key(X, Z, obstacleCell));
+  if (list) for (const obj of list) {
+    if (X < obj.left || X > obj.right || Z < obj.top || Z > obj.bottom) continue;
+    const top = obj.type === 'kerb' ? base + KERB : obj.type === 'building' && roofOf(obj) <= y + ROOF_STEP ? obj.roof : -Infinity;
+    if (top > h && insideRing(X, Z, obj.p)) h = top
+  }
+  return h
+}
+
+// Whether a car whose underside is at y would be inside a building below its roof.
+function insideBuilding(X, Z, y) {
+  const list = solids.get(key(X, Z, obstacleCell));
+  if (list) for (const obj of list) {
+    if (obj.type !== 'building' || X < obj.left || X > obj.right || Z < obj.top || Z > obj.bottom) continue;
+    if (roofOf(obj) > y + ROOF_STEP && insideRing(X, Z, obj.p)) return true
+  }
+  return false
+}
+
+// Open water: the sea, or a mapped water area that no road crosses.
+function overWater(X, Z) {
+  if (elevation(X, Z) < .1 || (!elevations && insideRing(X, Z, sea))) return true;
+  const list = solids.get(key(X, Z, obstacleCell));
+  if (list) for (const obj of list) {
+    if (obj.type !== 'water' || X < obj.left || X > obj.right || Z < obj.top || Z > obj.bottom) continue;
+    const road = nearest(X, Z);
+    if (road && road.dist < road.s.w / 2) continue;
+    if (insideRing(X, Z, obj.p)) return true
+  }
+  return false
 }
 for (let i = 0; i < perimeter.length; i += 2) {
   const j = (i + 2) % perimeter.length,
@@ -85,12 +135,17 @@ for (let i = 0; i < perimeter.length; i += 2) {
     if (!borderBands.has(k)) borderBands.set(k, []);
     borderBands.get(k).push([a, b, u, v])
   }
-  const steps = Math.ceil(hypot(u, v) / 30);
-  for (let n = 0; n < steps; n++) localObstacle([a + u * n / steps, b + v * n / steps, a + u * (n + 1) /
-    steps, b + v * (n + 1) / steps
-  ], 'limit')
 }
-for (const [, p] of buildings) localObstacle(p, 'building');
+for (const [h, p] of buildings) localObstacle(p, 'building', h);
+
+// A building's roof stands its height above the ground at its first corner,
+// as the facades draw it, so a car in the air can clear it and land on it.
+// The terrain loads after this module, so measure the roof on first use.
+function roofOf(obj) {
+  if (obj.rise === undefined) return undefined;
+  if (obj.roof === undefined && elevations) obj.roof = elevation(obj.p[0], obj.p[1]) + obj.rise;
+  return obj.roof ?? Infinity
+}
 for (const [kind, p] of areas)
   if (kind === 'water') localObstacle(p, 'water');
 solidBox(-754, -999, 96, 60, -1.55);
@@ -99,7 +154,7 @@ const noObstacles = [];
 
 // Query the same footprints as the physics code. Storing a second, densely
 // sampled copy of every wall just for a 10 metre camera ray is expensive.
-function cameraClearance(x, z, a, d) {
+function cameraClearance(x, z, a, d, y = -Infinity) {
   const dx = -sin(a), dz = cos(a);
   const x1 = x + dx * (d + 1), z1 = z + dz * (d + 1);
   const left = min(x,x1), right = max(x,x1), top = min(z,z1), bottom = max(z,z1);
@@ -108,7 +163,7 @@ function cameraClearance(x, z, a, d) {
       const list = solids.get(i * 10000 + j);
       if (!list) continue;
       for (const obj of list) {
-        if (obj.type !== 'building' || left > obj.right || right < obj.left ||
+        if (obj.type !== 'building' || roofOf(obj) < y || left > obj.right || right < obj.left ||
             top > obj.bottom || bottom < obj.top) continue;
         const p = obj.p;
         for (let k = 0, l = p.length - 2; k < p.length; l = k, k += 2) {
@@ -125,18 +180,22 @@ function cameraClearance(x, z, a, d) {
   return d
 }
 
-function resolveMove(X, Z, a, placing = false, walking = false, track = null) {
-  if (!insideTown(X, Z) || elevation(X, Z) < .1 || (!elevations && insideRing(X,Z,sea))) return null;
+function resolveMove(X, Z, a, placing = false, walking = false, track = null, lift = 0) {
+  // A car in the air crosses the sea; it only stops on the ground.
+  if (!insideWorld(X, Z) || lift < .3 && (elevation(X, Z) < .1 || (!elevations && insideRing(X,Z,sea)))) return null;
   const deck=hub.roadMove(X,Z,a,placing,walking,track);
   if (deck!==undefined) return deck;
   const list = solids.get(key(X, Z, obstacleCell)) || noObstacles;
   const radius = walking ? .32 : 1.02, reach = walking ? 0 : 1;
   const dx = sin(a) * 1.14, dz = -cos(a) * 1.14;
+  const y = elevation(X, Z) + lift;
   let contact = false;
   for (let pass = 0; pass < 3; pass++) {
     let corrected = false;
     for (const obj of list) {
       if (X < obj.left || X > obj.right || Z < obj.top || Z > obj.bottom) continue;
+      // Drive up onto kerbed islands, and over whatever the car has jumped.
+      if (!placing && (obj.type === 'kerb' || (obj.rise !== undefined ? y > roofOf(obj) - ROOF_STEP : lift > obj.height))) continue;
       const p = obj.p;
       if (obj.type === 'water') {
         const road = nearest(X, Z);
@@ -169,7 +228,7 @@ function resolveMove(X, Z, a, placing = false, walking = false, track = null) {
     }
     if (!corrected) break
   }
-  if (contact && (!insideTown(X, Z) || elevation(X, Z) < .1)) return null;
+  if (contact && (!insideWorld(X, Z) || lift < .3 && elevation(X, Z) < .1)) return null;
   return {
     x: X,
     z: Z,
@@ -178,7 +237,7 @@ function resolveMove(X, Z, a, placing = false, walking = false, track = null) {
 }
 // Choose a clear spot near the selected map point, never inside a footprint.
 function freeSpot(X, Z, a, walking = false, track = null) {
-  if (!insideTown(X, Z)) return null;
+  if (!insideWorld(X, Z)) return null;
   for (let radius = 0; radius <= 75; radius += 3) {
     const steps = max(1, radius * 2);
     for (let i = 0; i < steps; i++) {
@@ -190,4 +249,4 @@ function freeSpot(X, Z, a, walking = false, track = null) {
   return null
 }
 
-export { solids, borderBands, obstacleCell, insideRing, insideTown, localObstacle, solidBox, solidCircle, noObstacles, cameraClearance, resolveMove, freeSpot };
+export { solids, borderBands, obstacleCell, insideRing, insideTown, localObstacle, solidBox, solidCircle, noObstacles, cameraClearance, resolveMove, freeSpot, standHeight, overWater, insideBuilding };
