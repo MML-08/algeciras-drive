@@ -310,6 +310,7 @@ hub.weapon = weapon;
 function hudUpdate(dt, on) {
   if (!hud) {
     hud = document.createElement('div');
+    hud.id = 'weaponName';
     hud.style.cssText = 'position:fixed;left:50%;top:calc(50% + 30px);transform:translateX(-50%);padding:2px 10px;border-radius:4px;background:rgba(0,0,0,.45);color:#fff;font:600 13px system-ui,sans-serif;pointer-events:none;transition:transform .15s,color .15s;z-index:5';
     hud.textContent = WEAPONS[weapon].name;
     document.body.appendChild(hud)
@@ -568,6 +569,7 @@ function fire() {
   if (p.car) { carAim(); d = aimDir.clone(); c = aimFrom.clone(); if (w.sticky || w.grenade) c.y += .5 }
   else { d = cam.getWorldDirection(new THREE.Vector3()); c = cam.position }
   if (w.melee) return punchNpc(p, d);
+    hub.action?.reportShot();
   p.aim = 2.5;
   if (w.rocket) return rocket(p, c, d, cam);
   if (w.grenade) return grenade(p, c, d, cam);

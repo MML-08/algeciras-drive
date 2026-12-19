@@ -109,6 +109,7 @@ function playerHeading() { return flight ? -flight.yaw : hub.walker?.yaw ?? angl
 function playing() { return !mode || mode==='flight' }
 
 function toggleFlight() {
+  if (hub.action?.locked) return teleportNotice('Termina la acción antes de volar');
   if (hub.flat) return;
   if (flight) {
     const p=hub.camera.position, yaw=-flight.yaw;
@@ -261,7 +262,7 @@ const setAim = on => {
   w.aiming=on
 };
 document.addEventListener('mousedown',e=>{
-  if (!playing()) return;
+  if (!playing() || hub.action?.interior.position) return;
   if (e.button===2) setAim(true);
   // Flying with the wings the left button holds the control stick and
   // does not shoot.
@@ -626,6 +627,7 @@ function liftFactor() {
 
 function render() {
   if (hub.flat) return drawFlat();
+  if (hub.action?.interior.position) return hub.action.interior.render();
   const px=hub.walker?.x ?? x, pz=hub.walker?.z ?? z;
   hub.refresh(px,pz);
   const altitude=cy ?? deckHeight(x,z,hub.carPassage), groundHeight=hub.walker ? deckHeight(px,pz,hub.walker.track) : altitude;
@@ -694,6 +696,9 @@ function chaseCamera(altitude) {
     height=min(height,view ? 3.65 : 2.84)
   }
   let clearance=trackClearance(x,z,camAngle,dist,hub.carPassage,altitude+height-1);
+  // The garden across the street projects beyond the building footprint.
+  if (x < -158 && x > -173 && abs(z-2500.4)<5 && sin(camAngle)<-.5)
+    clearance=min(clearance,max(1,(-158-x)/-sin(camAngle)));
   let tilt = Math.atan2(height - 1.6, clearance) - Math.atan2(height - 1.6, dist);
   dist = clearance;
   // Drive-by: over the shoulder of the arm out of the window, so it shows.
@@ -826,7 +831,10 @@ function gps(big = false) {
         12: [-870, 420],
         13: [0,-540],
         14: [880,-530],
-        16: [-340,210]
+        16: [-340,210],
+        19: [650,0],
+        20: [-550,-370],
+        21: [-550,380]
       };
       if (offsets[i] && ratio > .44) {
         c.strokeStyle = '#f9c14c';
@@ -846,6 +854,17 @@ function gps(big = false) {
       c.fillStyle = '#142634';
       c.fillText(i + 1, X, Z + 100 * ratio)
     })
+  }
+  if (!big && !hub.flat && hub.action) {
+    for (const marker of [...hub.action.shops,...hub.action.patrols]) {
+      c.beginPath();
+      c.arc(marker.x,marker.z,10/scale,0,2*PI);
+      c.fillStyle=marker.name ? '#f3bb47' : '#216aff';
+      c.fill();
+      c.lineWidth=3/scale;
+      c.strokeStyle=marker.name ? '#42281b' : '#ff5269';
+      c.stroke();
+    }
   }
   if (hub.walker && !flight && hypot(px-x,pz-z)*scale>36) {
     c.save();
@@ -908,7 +927,7 @@ let hintPoint=null;
 function boardHint() {
   const el=$('boardHint'), w=hub.walker;
   let target=null;
-  if (w && !hub.flat && !mode) {
+  if (w && !hub.flat && !mode && !hub.action?.interior.position) {
     const street=hub.nearStreetCar?.(w.x,w.z,2.6);
     if (hypot(w.x-x,w.z-z)<=boardingRange && accessibleFromCar(w.x,w.z)) target=[x,z,w.track];
     else if (street) target=[street.car.x,street.car.z,w.track];
@@ -965,8 +984,8 @@ function hud() {
 }
 
 function updateMini(X,Z,a) {
-  if (miniX!==X || miniZ!==Z || miniAngle!==a) {
-    miniX=X; miniZ=Z; miniAngle=a;
+  if (miniX!==X || miniZ!==Z || miniAngle!==a || hub.action?.patrols.length) {
+    miniX=hub.action?.patrols.length ? undefined : X; miniZ=Z; miniAngle=a;
     gps();
     if (!hub.flat && !flight) hub.cabinMap.needsUpdate=true
   }
@@ -976,7 +995,7 @@ function updateControls() {
   const action=hub.walker ? 'Get in' : 'Get out';
   document.body.classList.toggle('walking',!!hub.walker);
   document.body.classList.toggle('cockpit',!hub.flat && !hub.walker && view===2);
-  $('vehicle').title=action+' (G)';
+  $('vehicle').title=action+' (F)';
   $('vehicle').setAttribute('aria-label',hub.walker ? 'Get in the car' : 'Get out of the car');
   $('vehicle').setAttribute('aria-pressed',String(!!hub.walker));
   document.querySelector('#touch [data-key=shift]').textContent=hub.walker ? 'Run' : 'Turbo';
@@ -992,6 +1011,7 @@ function updateControls() {
   bindings.push(['F or Enter',hub.walker ? 'Get back in near the car' : 'Get out when stopped'],['C',hub.flat ? 'Change zoom' : 'Change camera']);
   if ($('game').requestPointerLock) bindings.push(['Click / Esc','Capture / release mouse']);
   if (!hub.flat) bindings.push(['G','Free flight']);
+  if (!hub.flat) bindings.push(['K','Gate, front door or shop counter']);
   bindings.push(['M','Map &amp; fast travel'],['V','Toggle engine sound']);
   $('bindings').innerHTML=bindings.map(([hotkey,label])=>'<b>'+hotkey+'</b><span>'+label+'</span>').join('');
   miniX=undefined
@@ -1008,6 +1028,7 @@ function closeMenu() {
 }
 
 function menu(m) {
+  if (m==='map' && hub.action?.locked) return teleportNotice('Sal de casa o termina la acción antes de viajar');
   if (opening || loading3D) return;
   if (mode === m) {
     closeMenu();
@@ -1032,7 +1053,7 @@ function menu(m) {
 $('map').onclick = $('radar').onclick = () => menu('map');
 $('pause').onclick = () => menu('pause');
 $('resume').onclick = $('back').onclick = closeMenu;
-$('restart').onclick = () => spawn();
+$('restart').onclick = () => hub.action?.locked ? closeMenu() : spawn();
 $('vehicle').onclick = () => toggleVehicle();
 $('returnCar').onclick = () => toggleVehicle(true);
 function changeCamera() {
@@ -1052,6 +1073,9 @@ window.onkeydown = e => {
   if (opening) return;
   const k=e.key.toLowerCase();
   if (e.ctrlKey || e.metaKey || e.altKey) return;
+  if (!mode && !e.repeat && k==='k') return hub.action?.interact();
+  if (!mode && hub.action?.interior.position && ['tab','j',' ','x','c','f','r','enter'].includes(k)) return;
+  if (!mode && k==='r' && hub.action?.locked) return;
   if ((k===' ' || k.startsWith('arrow')) && mode!=='pause') e.preventDefault();
   if (k==='tab' && playing() && !flight && !hub.flat) { e.preventDefault(); if (!e.repeat) wheelKey(true); return }
   if (e.repeat) return;
@@ -1180,11 +1204,13 @@ function frame(now) {
     const flameActive=flameTime>0, frameDt=dt;
     while (dt>0) {
       const step=min(dt,1/90);
-      if (hub.walker) walkStep(step);
+      if (hub.action?.interior.position) hub.action.interior.step(step);
+      else if (hub.walker) walkStep(step);
       else drive(step,dt<=step);
       dt-=step
     }
-    pedsBusy=updatePeds(frameDt);
+    const active=hub.action?.tick(frameDt);
+    pedsBusy=(!hub.action?.interior.position && updatePeds(frameDt)) || !!active;
     const traffic=!!hub.updateTraffic?.(frameDt);
     if (hub.walker) near=roadName(hub.walker.x,hub.walker.z,hub.walker.track);
     const input=keys.w || keys.s || keys.arrowup || keys.arrowdown;
@@ -1194,7 +1220,7 @@ function frame(now) {
       hud();
       hudTime=now
     }
-    if (force || traffic || hub.walker || airborne || afloat || shoulderShift!==(hub.driveBy || 0)*2.2 || wingOpen!==+wingsOn || boatOpen!==+boatOn || burning || slipNow>.05 || effectsLive() || flameActive || flameTime || boost || oldX!==x || oldZ!==z || oldAngle!==camAngle ||
+    if (force || active || traffic || hub.walker || airborne || afloat || shoulderShift!==(hub.driveBy || 0)*2.2 || wingOpen!==+wingsOn || boatOpen!==+boatOn || burning || slipNow>.05 || effectsLive() || flameActive || flameTime || boost || oldX!==x || oldZ!==z || oldAngle!==camAngle ||
       oldSpeed!==speed || oldSteer!==steer || oldBrake!==braking || (!hub.flat && (hub.queue.length || hub.lastChunk==null || hub.face<6))) render();
     boardHint()
   }
@@ -1228,7 +1254,10 @@ const places = [
   ['Túnel de Acceso Norte',-1090,-2888,-1.553],
   ['Avenida Agua Marina',-2252,-66,1.63],
   ['Puente de La Juliana',-705,1685,1.005],
-  ['A-7 · Nudo Sur',-1714,2450,.5]
+  ['A-7 · Nudo Sur',-1714,2450,.5],
+  ['Núcleo 4 · Trucha', -162, 2500.4, -1.502, -1.502],
+  ['Estanco', -152.2, 2350, .064, -1.502],
+  ['Don Caramelo', -168.3, 2590, .064, -1.502]
 ];
 places.forEach(([n, X, Z, a, look], i) => {
   let b = document.createElement('button');
@@ -1382,7 +1411,7 @@ $('big').ondblclick = e => {
 // Invert the heading-up minimap transform for short-range jumps.
 $('radar').oncontextmenu = e => {
   e.preventDefault();
-  if (!playing()) return;
+  if (!playing() || hub.action?.locked) return;
   const b = $('mini').getBoundingClientRect();
   const dx = ((e.clientX-b.left)/b.width-.5)*420/1.04;
   const dz = ((e.clientY-b.top)/b.height-.5)*420/1.04;

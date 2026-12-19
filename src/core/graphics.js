@@ -131,6 +131,7 @@ function showQuality() {
 }
 
 async function graphics(choice) {
+  if (choice==='2d' && hub.action?.locked) return hub.teleportNotice('Termina la acción antes de cambiar a 2D');
   if (loading3D) return;
   if (choice!=='2d' && !ready3D) {
     if (!openGraphics()) {

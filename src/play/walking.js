@@ -46,6 +46,7 @@ function exitSpot() {
 }
 
 function toggleVehicle(recall=false) {
+  if (hub.action?.interior.position || (recall && hub.action?.locked)) return;
   if (hub.mode) return;
   if (walker) {
     const street=recall ? null : hub.nearStreetCar?.(walker.x,walker.z,2.6);
@@ -73,6 +74,10 @@ function toggleVehicle(recall=false) {
     const yaw=atan2(hub.x-spot.x,spot.z-hub.z);
     const pitch=atan2(deckHeight(hub.x,hub.z,carPassage)-deckHeight(spot.x,spot.z,carPassage)-.92,hypot(hub.x-spot.x,hub.z-spot.z));
     walker={...spot,yaw,pitch,heading:yaw,thirdPerson:true,stride:0,moving:false,jump:0,vj:0,air:false};
+    if (hub.action?.home.inPorch(walker)) {
+      walker.yaw=walker.heading=-1.502;
+      walker.pitch=-.07;
+    }
     hub.near=roadName(spot.x,spot.z,spot.track);
     $('keys').style.opacity=1;
     hub.moved=0
@@ -154,7 +159,7 @@ function walkCamera() {
       break
     }
   }
-  const outside=distance>1;
+  const outside=distance>1 && !hub.action?.home.inPorch(p);
   const back=outside ? distance : 0;
   // Over-the-shoulder: shift the camera right so the character sits left.
   let lat=outside ? .7 : 0;

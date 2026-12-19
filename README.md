@@ -12,13 +12,13 @@ Browsers without DecompressionStream can play in 2D on level ground with elevati
 - Hold Shift to accelerate with turbo. The boost gauge shows pressure. The six-speed automatic gearbox downshifts under braking. X requests an earlier downshift when it is safe for the engine. Hard shifts and lifting off at high revs can produce a pop and flames at both tailpipes. V toggles the engine, turbo and road sound.
 - Space applies the handbrake. R centers the car on the nearest street.
 - Click the scene to capture the mouse. Move it to look around without dragging. Click again to center the driving camera. Esc releases the cursor. Dragging, Q/E and touch controls also work. C cycles through four driving views or changes zoom in 2D.
-- M opens the map with 19 fast-travel stops. Drag to pan, scroll to zoom, then select a destination and confirm it with Enter or the travel button. Right-click the minimap for a nearby jump. Opening the map releases the cursor.
+- M opens the map with 22 fast-travel stops. Drag to pan, scroll to zoom, then select a destination and confirm it with Enter or the travel button. Right-click the minimap for a nearby jump. Opening the map releases the cursor.
 
 ## On foot and in flight
 
-- Stop and press G or Enter, or tap the door icon. Use WASD to walk, Shift to run and the mouse or arrow keys to look around. In 3D, C switches between eye level and third person. The car stays parked, including when you travel on the map. Follow the arrow and use G nearby to get back in, or press R to return from anywhere.
-- In 3D, F starts free flight. Use WASD, E to climb, Q to descend, Shift for speed and the mouse or arrows to look around. Press 1, 2 or 3 for Reconquista, Plaza Alta or Mercado Torroja. H hides the flight display. M and the minimap move the camera while keeping you in flight.
-- Press F again to start driving below the camera, facing the direction you are looking. The game checks for a clear landing within 75 m. If there is no safe spot, stay in flight and use M to move back over land.
+- Stop and press F or Enter, or tap the door icon. Use WASD to walk, Shift to run and the mouse or arrow keys to look around. In 3D, C switches between eye level and third person. The car stays parked, including when you travel on the map. Follow the arrow and use F nearby to get back in, or press R to return from anywhere.
+- In 3D, G starts free flight. Use WASD, E to climb, Q to descend, Shift for speed and the mouse or arrows to look around. Press 1, 2 or 3 for Reconquista, Plaza Alta or Mercado Torroja. H hides the flight display. M and the minimap move the camera while keeping you in flight.
+- Press G again to start driving below the camera, facing the direction you are looking. The game checks for a clear landing within 75 m. If there is no safe spot, stay in flight and use M to move back over land.
 
 ## Graphics and performance
 
@@ -45,6 +45,14 @@ Use the Acceso Norte, Avenida Agua Marina, Puente de La Juliana and Nudo Sur sto
 The transport.js data uses the same OpenStreetMap extract and ODbL licence as city.js. The N-357 uses one bidirectional bore based on the [Ministry of Transport project description](https://cdn.transportes.gob.es/portal-web-transportes/ministerio/participacion-publica/no-normativo/carreteras/41-CA-4220/Anexo_41-CA-4220_Resolucion_DGC_Apr.Prov.PC_vi.pdf#page=3). Widths, vertical profiles, ramp lengths, signs and barriers are estimates fitted to the game terrain. Some short approaches are steeper than their real equivalents. In 3D, roadside barriers are generated from carriageway spacing, bends, slopes and junctions on the A-7, N-340, N-357 and southern N-350.
 
 ## Buildings
+
+### Núcleo 4 and Calle de la Trucha
+
+In 3D, open **M** and select **Núcleo 4 · Trucha**. Press **K** to raise the gate and drive forward slowly. Stop under the porch, press **F** to get out, walk towards the wooden door and press **K** to enter. Walk up the staircase on the right. Return to the front door and press **K** to go outside. The white frontage, tree and sign follow the player's description. The furnished interior is fictional. The beige house opposite uses the Catastro outline and a [Street View reference](https://www.google.com/maps/@?api=1&map_action=pano&viewpoint=36.1075194,-5.4417938&heading=107&pitch=0&fov=75).
+
+**Estanco** and **Don Caramelo** are fictional game locations marked in gold on the minimap. Approach a counter on foot, press **K** and stay there for three seconds. Move away or press **K** again to cancel. A completed robbery or firing a weapon brings police. Patrols follow the player's trail. Get over 90 m away for seven seconds to keep the loot. Staying within five metres on foot or at low speed for three seconds forfeits it. Money lasts until reload. Shops reopen after 90 seconds of play.
+
+Run `python tools/check_action.py` after `npm run build` with Playwright and local Chrome to test this route.
 
 The author and owner of the source building information is the Dirección General del Catastro (Ministerio de Hacienda), [INSPIRE Buildings, municipality 11004](https://www.catastro.hacienda.gob.es/webinspire/). The [Cádiz feed](https://www.catastro.hacienda.gob.es/INSPIRE/buildings/11/ES.SDGC.bu.atom_11.xml) lists the Algeciras archive. The included adaptation uses 23,743 simplified volumes from building parts. Heights are estimated from above-ground storeys. Small parts are merged and footprints are trimmed around roads. The procedural windows, businesses and balconies are illustrative. No source owner or resident details are used.
 
