@@ -177,6 +177,16 @@ with serve() as url, sync_playwright() as pw:
         for(let i=0;i<8;i++) police.update(.1,walker);
         return police.covered && police.health===before;
     }""")
+    page.keyboard.press("F2")
+    assert page.evaluate("""() => {
+        const a=algeciras.action,p=algeciras.police;
+        if(!algeciras.admin.open) return false;
+        p.setStars(7);
+        a.tick(.05);
+        if(a.police.stars!==7 || !p.units.length || a.patrols.length!==7) return false;
+        p.setStars(0);
+        return !a.police.stars && !a.patrols.length && !p.units.length;
+    }""")
     assert not errors, errors
     print("House, shops, purchases, pursuits, collisions, roadblocks and officers passed.")
     browser.close()

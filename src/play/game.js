@@ -101,6 +101,8 @@ function reset() {
 let moved = 0;
 let drag = null,
   orbit = 0;
+// Looking up and down from the car (mouse), for drive-by aiming.
+let carPitch = 0, dragY = 0;
 // The atlas and minimap follow whichever mode is active, including when
 // the flight controls are suspended behind the atlas.
 let flight = null;
@@ -197,7 +199,8 @@ function lookAround(dx,dy) {
     stick.y=max(-1,min(1,stick.y+dy*.006))
   } else {
     overview=null;
-    orbit+=dx*.008
+    orbit+=dx*.008;
+    carPitch=max(hub.hover ? -.95 : -.3,min(1.15,carPitch-dy*.004))
   }
   invalidate()
 }
@@ -219,7 +222,7 @@ showFlyMouse();
 
 function releaseMouse() {
   clickOrigin=drag=null;
-  orbit=0;
+  orbit=carPitch=0;
   if (document.pointerLockElement) document.exitPointerLock()
 }
 
@@ -234,7 +237,7 @@ document.addEventListener('pointerlockchange',()=>{
     if (!playing() || document.hidden) return releaseMouse();
     teleportNotice('Mouse captured · Esc to release')
   } else {
-    orbit=0;
+    orbit=carPitch=0;
     invalidate()
   }
 });
@@ -285,23 +288,19 @@ for (const canvas of [$('game'),$('flat')]) {
   canvas.addEventListener('contextmenu',e=>e.preventDefault());
   canvas.onpointerdown = e => {
     if (!playing() || e.button!==0) return;
-    if (document.pointerLockElement) {
-      orbit=0;
-      invalidate();
-      return
-    }
+    // With the mouse captured a click shoots; the view stays where it is.
+    if (document.pointerLockElement) return;
     clickOrigin=e.pointerType==='mouse' ? e : null;
     drag = e.clientX;
-    if (flight || hub.walker) (flight || hub.walker).pointerY = e.clientY;
+    dragY = e.clientY;
     canvas.setPointerCapture(e.pointerId)
   };
   canvas.onpointermove = e => {
     if (drag===null || document.pointerLockElement) return;
     if (clickOrigin && hypot(e.clientX-clickOrigin.clientX,e.clientY-clickOrigin.clientY)>4) clickOrigin=null;
-    const p=flight || hub.walker;
-    lookAround(e.clientX-drag,p ? e.clientY-p.pointerY : 0);
-    if (p) p.pointerY=e.clientY;
-    drag=e.clientX
+    lookAround(e.clientX-drag,e.clientY-dragY);
+    drag=e.clientX;
+    dragY=e.clientY
   };
   canvas.onpointerup = async e => {
     if (clickOrigin?.pointerId!==e.pointerId || drag===null || !canvas.requestPointerLock) return;
@@ -312,7 +311,7 @@ for (const canvas of [$('game'),$('flat')]) {
   canvas.onlostpointercapture = () => {
     clickOrigin=drag=null;
     if (document.pointerLockElement) return;
-    orbit = 0;
+    orbit = carPitch = 0;
     invalidate()
   }
 }
@@ -477,6 +476,45 @@ function drive(dt, updateRoad=true) {
     }
   }
 
+}
+
+// Helicopters and the UFO (hub.hover, from the vehicle the player took):
+// W/S fly forward and back, A/D turn, E climbs and Q goes down.
+let strafe = 0;
+function hoverDrive(dt, updateRoad) {
+  // snap (the UFO): no inertia, like a free camera; it stops when let go.
+  const {top, climb, snap} = hub.hover, k = snap ? 12 : 1;
+  if (cy===null) { cy=groundHeight(); vy=0 }
+  const ground=groundHeight();
+  const fwd=Number(!!(keys.w || keys.arrowup))-Number(!!(keys.s || keys.arrowdown));
+  let input=Number(!!(keys.d || keys.arrowright))-Number(!!(keys.a || keys.arrowleft));
+  steer+=(input-steer)*min(1,dt*6);
+  const up=Number(!!keys.e)-Number(!!keys.q);
+  const flying=cy>ground+.3;
+  speed+=((flying || snap ? fwd*top*(keys.shift ? 1.6 : 1) : 0)-speed)*min(1,dt*k*(fwd ? .9 : .6));
+  vy+=(up*climb*(snap && keys.shift ? 2 : 1)-vy)*min(1,dt*(snap ? 14 : 2.5));
+  if (!flying && vy<0) vy=0;
+  // The UFO turns with the mouse (the camera) and A/D slide it sideways.
+  if (snap) { angle+=orbit; orbit=0; strafe+=(input*top*.8-strafe)*min(1,dt*k*.9) }
+  else { angle+=steer*1.4*dt; strafe=0 }
+  vAng=angle;
+  const X=x+(sin(angle)*speed+cos(angle)*strafe)*dt, Z=z+(-cos(angle)*speed+sin(angle)*strafe)*dt;
+  if (!insideBuilding(X,Z,cy) && !insideBuilding(X,Z,cy+2)) { x=X; z=Z }
+  else { speed*=-.3; strafe*=-.3 }
+  cy=max(ground,cy+vy*dt);
+  if (cy<=ground+.02 && vy<=0) { cy=ground; vy=0 }
+  airborne=cy>ground+.3;
+  // Lean into the flight a little, like the real thing.
+  airPitch+=((-speed/top)*.25-airPitch)*min(1,dt*3);
+  hub.carPassage=null;
+  if (updateRoad) near=roadName(x,z,null);
+  slipNow=0; burning=false; burnLevel=0;
+  let target=overview ?? (angle+orbit);
+  if (fwd || input || up) overview=null;
+  const diff=atan2(sin(target-camAngle),cos(target-camAngle));
+  turningCamera=abs(diff)>.00008;
+  camAngle=turningCamera ? camAngle+diff*min(1,dt*6) : target;
+  moved+=(abs(speed)+abs(strafe))*dt
 }
 
 // Follow the ground, leave it over crests, kerbs and ramps, jump with J and
@@ -692,8 +730,18 @@ function render() {
   hub.drawHands?.()
 }
 
+// Police and army vehicles are bigger: the camera sits further back and
+// higher, centred on them (the UFO's well above it).
+const VEHICLE_CAM = {ufo: [17, 9.5], tank: [12, 6], heli: [14, 6.5], gunship: [14, 6.5], swat: [10, 4.6], jeep: [10, 4.6]};
+const shoulderTarget = () => hub.vehicleType ? 0 : (hub.driveBy || 0)*2.2;
 function chaseCamera(altitude) {
   let dist = [7.25, 9.5][view], height = [3.15, 5.6][view];
+  const big = VEHICLE_CAM[hub.vehicleType];
+  if (big) { dist = big[0]*(view ? 1.25 : 1); height = big[1]*(view ? 1.25 : 1) }
+  // Looking down from a helicopter or the UFO, the camera rises over it so
+  // the ground below shows.
+  const down = hub.hover ? max(0,-carPitch)/.95 : 0;
+  if (down) { dist *= 1-.3*down; height *= 1+2.2*down }
   if (hub.carPassage && !hub.carPassage.bridge) {
     dist=min(dist,6.6);
     height=min(height,view ? 3.65 : 2.84)
@@ -705,7 +753,7 @@ function chaseCamera(altitude) {
   let tilt = Math.atan2(height - 1.6, clearance) - Math.atan2(height - 1.6, dist);
   dist = clearance;
   // Drive-by: over the shoulder of the arm out of the window, so it shows.
-  const shoulder=(hub.driveBy || 0)*2.2;
+  const shoulder=shoulderTarget();
   shoulderShift = abs(shoulder-shoulderShift)<.005 ? shoulder : shoulderShift+(shoulder-shoulderShift)*min(1,shownStep*5);
   const cx = x - sin(camAngle) * dist + cos(camAngle) * shoulderShift,
     cz = z + cos(camAngle) * dist + sin(camAngle) * shoulderShift;
@@ -716,8 +764,11 @@ function chaseCamera(altitude) {
   const eye = hub.carPassage ? floor+height : max(altitude + height - grade * dist, floor + 1.15);
   hub.camera.position.set(cx, eye, cz);
   hub.camera.rotation.order = 'YXZ';
-  hub.camera.rotation.set(-(hub.carPassage && !hub.carPassage.bridge ? [.164,.234][view] : [.164,.3][view]) - tilt + Math.atan((altitude + height - eye) / dist), -
-    camAngle, 0)
+  const look = big ? Math.atan((height-1.6)/dist)*.78 : hub.carPassage && !hub.carPassage.bridge ? [.164,.234][view] : [.164,.3][view];
+  hub.camera.rotation.set(-look - tilt + Math.atan((altitude + height - eye) / dist) + carPitch, -
+    camAngle, 0);
+  // Never past straight down.
+  if (hub.camera.rotation.x < -1.45) hub.camera.rotation.x = -1.45
 }
 
 // Keep a small, sharp local chart instead of a 3600 x 4000 backing
@@ -1017,6 +1068,7 @@ function updateControls() {
   if ($('game').requestPointerLock) bindings.push(['Click / Esc','Capture / release mouse']);
   if (!hub.flat) bindings.push(['G','Free flight']);
   if (!hub.flat) bindings.push(['K','Interact / engine upgrade'],['L','Robbery / brake upgrade'],['H','Crouch behind cover']);
+  if (!hub.flat) bindings.push(['F2','Admin panel: spawn vehicles, wanted level']);
   bindings.push(['M','Map &amp; fast travel'],['V','Toggle engine sound']);
   $('bindings').innerHTML=bindings.map(([hotkey,label])=>'<b>'+hotkey+'</b><span>'+label+'</span>').join('');
   miniX=undefined
@@ -1025,7 +1077,7 @@ function updateControls() {
 function closeMenu() {
   if (loading3D) return;
   drag = null;
-  orbit = 0;
+  orbit = carPitch = 0;
   mode = flight ? 'flight' : '';
   $('overlay').hidden = true;
   keys = {};
@@ -1118,7 +1170,7 @@ window.onkeydown = e => {
     invalidate();
     return
   }
-  if (k==='p' && !mode && !hub.walker) {
+  if (k==='p' && !mode && !hub.walker && !hub.hover) {
     wingsOn=!wingsOn;
     invalidate();
     return
@@ -1229,6 +1281,7 @@ function frame(now) {
       const step=min(dt,1/90);
       if (hub.action?.interior.position) hub.action.interior.step(step);
       else if (hub.walker) walkStep(step);
+      else if (hub.hover) hoverDrive(step,dt<=step);
       else drive(step,dt<=step);
       dt-=step
     }
@@ -1238,12 +1291,12 @@ function frame(now) {
     if (hub.walker) near=roadName(hub.walker.x,hub.walker.z,hub.walker.track);
     const input=keys.w || keys.s || keys.arrowup || keys.arrowdown;
     moving=hub.walker ? !!(input || hub.walker.air || keys.a || keys.d || keys.q || keys.e || keys.arrowleft || keys.arrowright) :
-      !!(traffic || speed || input || airborne || afloat || shoulderShift!==(hub.driveBy || 0)*2.2 || wingOpen!==+wingsOn || boatOpen!==+boatOn || keys.shift || boost || burning || slipNow>.05 || effectsLive() || flameTime || turningCamera || steer!==oldSteer);
+      !!(traffic || speed || input || airborne || afloat || shoulderShift!==shoulderTarget() || wingOpen!==+wingsOn || boatOpen!==+boatOn || keys.shift || boost || burning || slipNow>.05 || effectsLive() || flameTime || turningCamera || steer!==oldSteer);
     if (force || !moving || now-hudTime>65) {
       hud();
       hudTime=now
     }
-    if (force || active || traffic || hub.walker || airborne || afloat || shoulderShift!==(hub.driveBy || 0)*2.2 || wingOpen!==+wingsOn || boatOpen!==+boatOn || burning || slipNow>.05 || effectsLive() || flameActive || flameTime || boost || oldX!==x || oldZ!==z || oldAngle!==camAngle ||
+    if (force || active || traffic || hub.walker || airborne || afloat || shoulderShift!==shoulderTarget() || wingOpen!==+wingsOn || boatOpen!==+boatOn || burning || slipNow>.05 || effectsLive() || flameActive || flameTime || boost || oldX!==x || oldZ!==z || oldAngle!==camAngle ||
       oldSpeed!==speed || oldSteer!==steer || oldBrake!==braking || (!hub.flat && (hub.queue.length || hub.lastChunk==null || hub.face<6))) render();
     boardHint()
   }

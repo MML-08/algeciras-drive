@@ -63,6 +63,7 @@ function equip() {
   hub.carSkin=models.get(v[0]);
   hub.car.add(hub.carSkin);
   hub.car.scale.set(1,1,1);
+  hub.vehicleType=hub.hover=null;
   hub.carKind=1;
   hub.carPaint.value.setHex(v[3]);
   selected=v[0];
@@ -261,6 +262,7 @@ function tick(dt) {
   equip();
 }
 export const career={open,close,tick,choice,arrest,state,destination,
+  cancelMission(){mission=null},
   get active(){return !!mission},get jailed(){return inmate},
   get power(){return vehicle()?.[4]||1},get color(){return outfits.find(o=>o[0]===state.outfit)?.[3]??0x197e7b},
   get ownedCar(){return !!vehicle()},

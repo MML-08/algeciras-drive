@@ -1,3 +1,4 @@
+import './admin.js';
 import { hub } from '../core/hub.js';
 import { workshop } from '../districts/workshop.js';
 import { career } from './career.js';
@@ -144,6 +145,7 @@ function tick(dt,realDt=dt) {
     const state=!till?'idle':elapsed<1.6?'startled':elapsed<4.2?'register':'handover';
     interior.shop.room.animate(state,clock,elapsed);
   }
+  const active=hub.police.tick(dt);
   const result=police.update(dt,player());
   if(result==='arrest' || result==='escape') {
     if(result==='escape') { wallet.cash+=loot;save() }
@@ -153,7 +155,7 @@ function tick(dt,realDt=dt) {
   }
   const floor=interior.position;
   const balance='Saldo '+wallet.cash+' €';
-  const wanted='★'.repeat(police.stars)+'☆'.repeat(5-police.stars)+' · '+result+(loot?' · Botín '+loot+' €':'');
+  const wanted=result+(loot?' · Botín '+loot+' €':'');
   const stance=hub.walker?.crouched?'Agachado':'H · Agacharse';
   const combat=police.stars && hub.walker?' · Vida '+police.health+' · '+(police.covered?'A cubierto':stance):'';
   text(status,career.jailed?(career.state.team?'Fuga en equipo':'Fuga en solitario'):police.stars?wanted+combat:interior.counter?'«'+dialogue()+'»':
@@ -163,7 +165,10 @@ function tick(dt,realDt=dt) {
   text(prompt,choice()[0]||'');
   alternate.style.background=serviceReady()?'#135350':'#842f39';
   text(alternate,career.jailed && !career.state.stage?'L · Cambiar plan':serviceReady()?serviceLabel('L',brakes):interior.counter?(till?'L · Cancelar atraco':'L · Atracar'):'');
-  return !!(career.jailed || interior.shop || police.stars || home.busy);
+  return !!(active || career.jailed || interior.shop || police.stars || home.busy);
 }
-hub.action={interact,secondary,tick,interior,home,shops,patrols,police,wallet,career,save,get cash(){return wallet.cash},
+hub.police.onEnd=result=>{
+  if(result==='dead') {loot=0;career.cancelMission()}
+};
+hub.action={reportShot:police.reportShot,interact,secondary,tick,interior,home,shops,patrols,police,wallet,career,save,get cash(){return wallet.cash},
   get locked(){return !!(career.active || till || police.stars || interior.position)}};

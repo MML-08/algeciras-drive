@@ -1,3 +1,4 @@
+import './reinforcements.js';
 import { hub } from '../core/hub.js';
 import { nearest, junctions } from '../core/network.js';
 import { elevation } from '../core/terrain.js';
@@ -11,7 +12,7 @@ const distance=(a,b)=>Math.hypot(a.x-b.x,a.z-b.z);
 const player=()=>hub.walker||hub;
 const pool=[], patrols=[];
 let stars=0, clock=0, escalation=0, escape=0, arrest=0, gunfire=0;
-let health=100,covered=false,nextDamage=0,hiddenFor=0;
+let covered=false,nextDamage=0,hiddenFor=0;
 let lastLevel=0;
 function patrolModel() {
   const group=new T.Group();
@@ -132,12 +133,24 @@ function deploy(i,p) {
   patrols[i]=c;
 }
 
-function alert(level=1) {
-  stars=Math.min(5,Math.max(stars,level));
+// Use the same wanted level for admin, vehicle units and foot patrols.
+hub.police.onLevel=level=>{
+  stars=level;
   escape=escalation=0;
-  const count=[0,1,2,3,5,7][stars];
+  const count=[0,1,2,3,5,7,7,7][stars];
+  while(patrols.length>count) {
+    const c=patrols.pop();
+    c.group.visible=c.agent.group.visible=c.barricade.visible=false;
+  }
+  if(!stars) {
+    arrest=gunfire=hiddenFor=nextDamage=0;
+    covered=false;
+  }
   for(let i=patrols.length;i<count;i++) deploy(i,player());
   refresh=0;
+};
+function alert(level=1) {
+  if(level>stars) hub.police.setStars(Math.min(7,level));
 }
 function reportShot() {
   if(!stars) alert();
@@ -163,7 +176,7 @@ function damage(n,amount) {
     n.unit.disabled=8;
     hub.action?.career.crime(5);
     arrest=0;
-    alert(stars+1);
+    hub.police.crime('cop');
   }
 }
 // Cars that move are not in the static obstacle grid. Intersect the ray
@@ -223,7 +236,7 @@ function walk(c,p,dt) {
     n.flash=.11;
     pistol();
     if(clock>=nextDamage) {
-      health=Math.max(0,health-10-stars);
+      if(!hub.police.god) hub.police.hp=Math.max(0,hub.police.hp-10-stars);
       nextDamage=clock+.65;
     }
   }
@@ -331,15 +344,13 @@ function update(dt,p) {
   }
   covered=blocked>0 && !exposed;
   hiddenFor=covered && hub.walker?.crouched?hiddenFor+dt:0;
-  arrest=health===0?3:caught?arrest+dt:0;
-  escape=nearest>90?escape+dt:0;
+  arrest=hub.police.hp===0?3:caught?arrest+dt:0;
+  escape=nearest>90 && !hub.police.seen?escape+dt:0;
   if(arrest>=3 || escape>=7+stars || hiddenFor>=9+stars) {
     const result=arrest>=3?'arrest':'escape';
     lastLevel=stars;
-    for(const c of patrols) c.group.visible=c.agent.group.visible=c.barricade.visible=false;
-    patrols.length=0;
-    arrest=escape=stars=gunfire=0;
-    health=100;covered=false;hiddenFor=nextDamage=0;
+    hub.police.clear();
+    hub.police.hp=100;
     return result;
   }
   return arrest?'Detención en '+Math.ceil(3-arrest)+' s':hiddenFor?'Oculto · '+Math.ceil(9+stars-hiddenFor)+' s':escape?'Escapa en '+Math.ceil(7+stars-escape)+' s':
@@ -347,4 +358,4 @@ function update(dt,p) {
 }
 export const police={patrols,reportShot,alert,update,contact,targetAt,damage,obscured,
   get lastLevel(){return lastLevel},
-  get health(){return health},get covered(){return covered},get stars(){return stars}};
+  get health(){return hub.police.hp},get covered(){return covered},get stars(){return stars}};

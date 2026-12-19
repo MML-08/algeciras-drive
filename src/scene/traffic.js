@@ -282,4 +282,4 @@ function updateTraffic(dt) {
 }
 hub.updateTraffic = updateTraffic;
 
-export { updateTraffic, loosen, bang, cars as trafficCars };
+export { updateTraffic, loosen, bang, knock, cars as trafficCars };
