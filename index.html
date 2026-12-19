@@ -59,6 +59,8 @@ body.flying #game{cursor:grab}body.flying #game:active{cursor:grabbing}
 #flat,#game{cursor:grab}
 #flat:active,#game:active{cursor:grabbing}
 #toast,#keys{pointer-events:none}
+#cross{position:absolute;left:50%;top:50%;width:18px;height:18px;transform:translate(-50%,-50%);pointer-events:none;background:linear-gradient(#fff,#fff) center/2px 100% no-repeat,linear-gradient(#fff,#fff) center/100% 2px no-repeat;filter:drop-shadow(0 0 1px #000);opacity:.85;-webkit-mask:radial-gradient(circle,transparent 2px,#000 3px)}
+#cross[hidden]{display:none}
 #toast{width:max-content;max-width:90vw;text-align:center}
 @media(min-width:851px) and (max-width:1100px){#keys{font-size:12px;padding:9px;gap:10px}}
 @media(max-width:600px){#menu{padding:18px}#location{max-width:calc(100vw - 210px)}#grade{white-space:normal}#location svg{display:none}#street{font-size:14px}#location small{letter-spacing:1px}#returnCar{padding:10px 12px;min-width:110px}}
@@ -127,6 +129,7 @@ WASD mover · E/Q subir y bajar · Mayús acelerar · Clic para capturar el rat�
 <button id="returnCar" class="glass" title="Return to car (R)"><svg id="carDirection" viewBox="0 0 24 24"><path d="m12 2 8 19-8-4-8 4Z" fill="currentColor"/></svg><small>PARKED CAR</small><b id="carDistance"></b><span id="carAction">F · Get in</span></button>
 <div class="glass" id="keys"></div>
 <div id="touch"><button data-key="a">◀</button><button data-key="d">▶</button><button data-key="shift">Run</button><button data-key="j">Jump</button><button id="cameraView" aria-label="Change camera"><svg viewBox="0 0 24 24"><path d="M3 7h5l2-3h4l2 3h5v13H3Z"/><circle cx="12" cy="13" r="4"/></svg></button><button style="margin-left:auto" data-key="s">▼</button><button data-key="w">▲</button></div>
+<div id="cross" hidden></div>
 <div id="toast" class="glass" hidden></div>
 <a id="credit" href="https://www.ign.es/web/ign/portal/ide-area-nodo-ide-ign" target="_blank">Relieve y ortofoto derivados de MDT y PNOA © IGN · CC BY 4.0</a>
 <div id="overlay" hidden><section class="glass panel" id="menu">

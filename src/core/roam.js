@@ -105,6 +105,49 @@ function standHeight(X, Z, base, y = -Infinity) {
 }
 
 // Whether a car whose underside is at y would be inside a building below its roof.
+// The highest surface a walker can stand on at a point, at most reach above
+// feet height y: the ground, kerbs, parked cars, walls, rails and roofs.
+const STANDABLE = { kerb: 1, vehicle: 1, wall: 1, guardrail: 1, building: 1, ramp: 1 };
+// A stair or ramp climbs linearly from y0 at (x0, z0) to y1 at (x1, z1).
+function rampHeight(obj, X, Z) {
+  const {x0, z0, x1, z1, y0, y1} = obj.slope, u = x1 - x0, v = z1 - z0;
+  const t = max(0, min(1, ((X - x0) * u + (Z - z0) * v) / (u * u + v * v)));
+  return y0 + (y1 - y0) * t
+}
+function rampObstacle(p, slope) {
+  const obj = localObstacle(p, 'ramp');
+  obj.slope = slope;
+  return obj
+}
+// A raised walkable floor (a plaza deck): its top, at height y, as a roof
+// that walkers, cars and pedestrians stand on.
+function floorObstacle(p, y) {
+  const obj = localObstacle(p, 'building', y - elevation(p[0], p[1]));
+  obj.floor = true;
+  return obj
+}
+// Ground height for pedestrians: the terrain or a raised floor over it.
+function floorAt(X, Z, base) {
+  let h = base;
+  const list = solids.get(key(X, Z, obstacleCell));
+  if (list) for (const obj of list) {
+    if (!obj.floor || X < obj.left || X > obj.right || Z < obj.top || Z > obj.bottom) continue;
+    const top = roofOf(obj);
+    if (top > h && insideRing(X, Z, obj.p)) h = top
+  }
+  return h
+}
+function walkTop(X, Z, base, y, reach = .45) {
+  let h = base;
+  const list = solids.get(key(X, Z, obstacleCell));
+  if (list) for (const obj of list) {
+    if (!STANDABLE[obj.type] || X < obj.left || X > obj.right || Z < obj.top || Z > obj.bottom) continue;
+    const top = obj.type === 'kerb' ? base + KERB : obj.type === 'building' ? roofOf(obj) : obj.type === 'ramp' ? rampHeight(obj, X, Z) : base + obj.height;
+    if (top > h && top <= y + reach && insideRing(X, Z, obj.p)) h = top
+  }
+  return h
+}
+
 function insideBuilding(X, Z, y) {
   const list = solids.get(key(X, Z, obstacleCell));
   if (list) for (const obj of list) {
@@ -196,7 +239,10 @@ function resolveMove(X, Z, a, placing = false, walking = false, track = null, li
     for (const obj of list) {
       if (X < obj.left || X > obj.right || Z < obj.top || Z > obj.bottom) continue;
       // Drive up onto kerbed islands, and over whatever the car has jumped.
-      if (!placing && (obj.type === 'kerb' || (obj.rise !== undefined ? y > roofOf(obj) - ROOF_STEP : lift > obj.height))) continue;
+      // Raised floors never block walkers or placement: walkTop decides
+      // whether a walker can step up onto them.
+      if (obj.floor && (walking || placing)) continue;
+      if (!placing && (obj.type === 'kerb' || walking && obj.type === 'ramp' || (obj.rise !== undefined ? y > roofOf(obj) - ROOF_STEP : lift > obj.height))) continue;
       const p = obj.p;
       if (obj.type === 'water') {
         const road = nearest(X, Z);
@@ -250,4 +296,4 @@ function freeSpot(X, Z, a, walking = false, track = null) {
   return null
 }
 
-export { solids, borderBands, obstacleCell, insideRing, insideTown, localObstacle, solidBox, solidCircle, noObstacles, cameraClearance, resolveMove, freeSpot, standHeight, overWater, insideBuilding };
+export { solids, borderBands, obstacleCell, insideRing, insideTown, localObstacle, solidBox, solidCircle, noObstacles, cameraClearance, resolveMove, freeSpot, standHeight, overWater, insideBuilding, walkTop, rampObstacle, floorObstacle, floorAt };

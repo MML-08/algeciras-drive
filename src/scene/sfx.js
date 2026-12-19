@@ -1,0 +1,152 @@
+import { sfxContext } from '../vehicle/engine.js';
+
+// Small synthesized effects. Nodes are created per sound and left to the
+// garbage collector; everything is silent while the sound toggle is off.
+let noiseBuf;
+function noise(ac) {
+  if (!noiseBuf || noiseBuf.sampleRate !== ac.sampleRate) {
+    noiseBuf = ac.createBuffer(1, ac.sampleRate, ac.sampleRate);
+    const d = noiseBuf.getChannelData(0);
+    for (let i = 0; i < d.length; i++) d[i] = Math.random() * 2 - 1
+  }
+  const s = ac.createBufferSource(); s.buffer = noiseBuf; return s
+}
+function burst(ac, t, dur, type, freq, gain, delay = 0, q = 0.7) {
+  const s = noise(ac), f = ac.createBiquadFilter(), g = ac.createGain();
+  f.type = type; f.frequency.value = freq; f.Q.value = q;
+  g.gain.setValueAtTime(gain, t + delay); g.gain.exponentialRampToValueAtTime(.0001, t + delay + dur);
+  s.connect(f); f.connect(g); g.connect(ac.destination);
+  s.start(t + delay, Math.random() * .5); s.stop(t + delay + dur + .02)
+}
+function tone(ac, t, f0, f1, dur, gain, type = 'sine', delay = 0) {
+  const o = ac.createOscillator(), g = ac.createGain();
+  o.type = type; o.frequency.setValueAtTime(f0, t + delay); o.frequency.exponentialRampToValueAtTime(f1, t + delay + dur);
+  g.gain.setValueAtTime(gain, t + delay); g.gain.exponentialRampToValueAtTime(.0001, t + delay + dur);
+  o.connect(g); g.connect(ac.destination); o.start(t + delay); o.stop(t + delay + dur + .02)
+}
+
+function pistol() {
+  const ac = sfxContext(); if (!ac) return;
+  const t = ac.currentTime;
+  burst(ac, t, .12, 'highpass', 1200, .3);
+  burst(ac, t, .05, 'bandpass', 3500, .18);
+  tone(ac, t, 150, 40, .16, .35);
+  // short tail and a quieter far echo
+  burst(ac, t, .35, 'lowpass', 900, .07, .03);
+  burst(ac, t, .22, 'lowpass', 700, .05, .28);
+  tone(ac, t, 90, 35, .2, .06, 'sine', .28)
+}
+function rifle() {
+  const ac = sfxContext(); if (!ac) return;
+  const t = ac.currentTime;
+  burst(ac, t, .07, 'highpass', 1800, .24);
+  burst(ac, t, .03, 'bandpass', 4800, .16);
+  tone(ac, t, 220, 70, .07, .22, 'square');
+  burst(ac, t, .18, 'lowpass', 1100, .05, .02)
+}
+function launch() {
+  const ac = sfxContext(); if (!ac) return;
+  const t = ac.currentTime;
+  burst(ac, t, .6, 'bandpass', 700, .22, 0, .5);
+  tone(ac, t, 200, 60, .35, .2, 'sawtooth')
+}
+function boom(near = 1) {
+  const ac = sfxContext(); if (!ac) return;
+  const t = ac.currentTime, g = .5 * near;
+  tone(ac, t, 90, 25, .9, g);
+  burst(ac, t, .9, 'lowpass', 500, g * .9);
+  burst(ac, t, .35, 'lowpass', 2500, g * .5);
+  burst(ac, t, 1.2, 'lowpass', 300, g * .3, .15)
+}
+function switchClick() {
+  const ac = sfxContext(); if (!ac) return;
+  const t = ac.currentTime;
+  burst(ac, t, .02, 'bandpass', 1800, .15, 0, 3);
+  burst(ac, t, .03, 'bandpass', 1200, .15, .06, 3);
+  tone(ac, t, 300, 200, .04, .05, 'square', .06)
+}
+function aimClick() {
+  const ac = sfxContext(); if (!ac) return;
+  const t = ac.currentTime;
+  burst(ac, t, .015, 'bandpass', 4200, .12, 0, 4);
+  burst(ac, t, .02, 'bandpass', 2600, .08, .045, 4)
+}
+function impact() {
+  const ac = sfxContext(); if (!ac) return;
+  const t = ac.currentTime;
+  burst(ac, t, .05, 'bandpass', 2400, .12, .02, 1.5);
+  tone(ac, t, 420, 120, .05, .05, 'triangle', .02)
+}
+// "ay!": a falling vowel from two formant bandpass filters on a buzz.
+function cry() {
+  const ac = sfxContext(); if (!ac) return;
+  const t = ac.currentTime, o = ac.createOscillator(), g = ac.createGain();
+  o.type = 'sawtooth'; o.frequency.setValueAtTime(260 + Math.random() * 80, t);
+  o.frequency.exponentialRampToValueAtTime(170, t + .3);
+  g.gain.setValueAtTime(.0001, t); g.gain.exponentialRampToValueAtTime(.12, t + .03); g.gain.exponentialRampToValueAtTime(.0001, t + .32);
+  for (const [a, b, q] of [[800, 400, 6], [1300, 2200, 8]]) {
+    const f = ac.createBiquadFilter(); f.type = 'bandpass'; f.Q.value = q;
+    f.frequency.setValueAtTime(a, t); f.frequency.linearRampToValueAtTime(b, t + .3);
+    o.connect(f); f.connect(g)
+  }
+  g.connect(ac.destination); o.start(t); o.stop(t + .35)
+}
+function thud() {
+  const ac = sfxContext(); if (!ac) return;
+  const t = ac.currentTime;
+  tone(ac, t, 110, 45, .14, .3);
+  burst(ac, t, .08, 'lowpass', 500, .15)
+}
+function step() {
+  const ac = sfxContext(); if (!ac) return;
+  burst(ac, ac.currentTime, .04, 'bandpass', 900 + Math.random() * 300, .035, 0, 1)
+}
+function punch() {
+  const ac = sfxContext(); if (!ac) return;
+  const t = ac.currentTime;
+  burst(ac, t, .09, 'lowpass', 700, .25);
+  tone(ac, t, 140, 55, .1, .22, 'triangle')
+}
+function beep() {
+  const ac = sfxContext(); if (!ac) return;
+  tone(ac, ac.currentTime, 1200, 1200, .08, .07, 'square')
+}
+function detClick() {
+  const ac = sfxContext(); if (!ac) return;
+  const t = ac.currentTime;
+  burst(ac, t, .03, 'highpass', 2500, .2);
+  tone(ac, t, 500, 200, .04, .1, 'square')
+}
+function whoosh() {
+  const ac = sfxContext(); if (!ac) return;
+  const t = ac.currentTime;
+  burst(ac, t, .3, 'bandpass', 900, .12, 0, .6)
+}
+function smg() {
+  const ac = sfxContext(); if (!ac) return;
+  const t = ac.currentTime;
+  burst(ac, t, .045, 'highpass', 2200, .2);
+  tone(ac, t, 320, 110, .04, .16, 'square');
+  burst(ac, t, .1, 'lowpass', 1300, .04, .01)
+}
+function shotgun() {
+  const ac = sfxContext(); if (!ac) return;
+  const t = ac.currentTime;
+  burst(ac, t, .25, 'lowpass', 1600, .45);
+  burst(ac, t, .08, 'highpass', 1000, .25);
+  tone(ac, t, 110, 30, .3, .4);
+  burst(ac, t, .5, 'lowpass', 500, .1, .05);
+  // pump action
+  burst(ac, t, .03, 'bandpass', 1500, .15, .45, 3);
+  burst(ac, t, .03, 'bandpass', 1000, .15, .56, 3)
+}
+function sniper() {
+  const ac = sfxContext(); if (!ac) return;
+  const t = ac.currentTime;
+  burst(ac, t, .14, 'highpass', 1500, .35);
+  tone(ac, t, 260, 45, .3, .4);
+  burst(ac, t, .9, 'lowpass', 700, .12, .04);
+  burst(ac, t, .5, 'lowpass', 500, .06, .4);
+  burst(ac, t, .03, 'bandpass', 1400, .12, .8, 3)
+}
+export { beep, detClick, rifle, launch, boom, switchClick, pistol, aimClick, impact, cry, thud, step, punch, whoosh, smg, shotgun, sniper };

@@ -9,6 +9,8 @@ register({ get ratios() { return ratios }, get topSpeed() { return topSpeed }, g
 const ratios=[17.4,27.8,39.6,51,61.4,85];
 const topSpeed=68, turboSpeed=84, maxKmh=310;
 let gearIndex=0, shiftTime=0, rpm=850, load=0, deceleration=0;
+let burning=false, slipAmt=0;
+const setTyres=(burn,slip)=>{ burning=burn; slipAmt=slip };
 let boost=0, flameTime=0, flameStrength=0, onThrottle=false, wasBoosting=false;
 function resetEngine() {
   gearIndex=shiftTime=boost=flameTime=flameStrength=load=deceleration=0;
@@ -85,7 +87,8 @@ function powertrain(dt,grade,gas,brake,hand,turbo=false) {
   hub.speed=min(limit,max(-11,hub.speed));
   deceleration=(start-hub.speed)/dt;
   const revs=v/(start<0 ? 13 : ratios[gearIndex])*7350;
-  rpm=min(7550,max(850+load*min(1540,v*500),revs))
+  rpm=min(7550,max(850+load*min(1540,v*500),revs));
+  if (burning) { rpm=7150+Math.sin(performance.now()*.05)*250; load=1 }
 }
 
 // Build the graph only on the first sound gesture. PeriodicWave supplies
@@ -123,6 +126,12 @@ function engineAudio(ctx) {
   wind.Q.value=.5;
   road.gain.value=0;
   noise.connect(wind).connect(road).connect(output);
+  const squealFilter=ctx.createBiquadFilter(), squeal=ctx.createGain();
+  squealFilter.type='bandpass';
+  squealFilter.frequency.value=2200;
+  squealFilter.Q.value=4.5;
+  squeal.gain.value=0;
+  noise.connect(squealFilter).connect(squeal).connect(output);
   const turbo=voice([0,1,.22,.07],'bandpass',1800);
   const crack=ctx.createBiquadFilter(), pop=ctx.createGain();
   crack.type='lowpass';
@@ -131,7 +140,7 @@ function engineAudio(ctx) {
   pop.gain.value=0;
   noise.connect(crack).connect(pop).connect(output);
   noise.start();
-  return {output:output.gain,exhaust,intake,wind,road:road.gain,turbo,pop:pop.gain}
+  return {squeal:squeal.gain,squealFilter,output:output.gain,exhaust,intake,wind,road:road.gain,turbo,pop:pop.gain}
 }
 
 function updateSound() {
@@ -162,12 +171,18 @@ function updateSound() {
   ramp(intake.oscillator.frequency,pitch*1.003,.049);
   ramp(exhaust.filter.frequency,(cabin ? 370 : 510)+rev*890+load*525);
   ramp(intake.filter.frequency,520+rev*1280);
-  ramp(exhaust.gain,.19+rev*.1+load*.18);
-  ramp(intake.gain,(.035+load*.21)*(.45+rev));
+  // The engine is only heard while driving it (accelerating or reversing);
+  // coasting, or flying on the turbo alone, leaves just turbo, wind and road.
+  const k=hub.keys, driving=k.w || k.s || k.arrowup || k.arrowdown ? 1 : 0;
+  ramp(exhaust.gain,(.19+rev*.1+load*.18)*driving,driving ? .045 : .12);
+  ramp(intake.gain,(.035+load*.21)*(.45+rev)*driving,driving ? .045 : .12);
   const release=hub.keys.shift && onThrottle ? 0 : boost;
   ramp(turbo.oscillator.frequency,690+boost*740+rev*790,.085);
   ramp(turbo.gain,boost*(.021+.037*load));
   ramp(wind.frequency,450+v*1160+release*2600);
+  const tm=performance.now()/1000;
+  ramp(motor.squealFilter.frequency,1500+slipAmt*1300+Math.sin(tm*13)*160+Math.sin(tm*5.3)*220,.04);
+  ramp(motor.squeal,slipAmt*.55*(.8+.2*Math.sin(tm*9)),.05);
   ramp(road,(cabin ? .34 : .52)*v+.49*release+(shiftTime>0 ? .135 : 0)+(hub.keys[' '] ? min(.46,v*2) : 0))
 }
 
@@ -180,7 +195,29 @@ $('sound').onclick=()=>{
   sound=!sound;
   updateSound();
   $('sound').setAttribute('aria-pressed',String(sound));
-  $('waves').setAttribute('d',sound ? 'M16 9q3 3 0 6m3-9q6 6 0 12' : 'm16 10 5 5m0-5-5 5')
+  $('waves').setAttribute('d',sound ? 'M16 9q3 3 0 6m3-9q6 6 0 12' : 'm16 10 5 5m0-5-5 5');
+  try { localStorage.setItem('sound',sound ? 'on' : 'off') } catch { /* private mode */ }
 };
 
-export { ratios, topSpeed, turboSpeed, maxKmh, gearIndex, shiftTime, rpm, load, deceleration, boost, flameTime, flameStrength, onThrottle, wasBoosting, resetEngine, backfire, downshift, gearLabel, powertrain, audio, motor, sound, engineAudio, updateSound };
+// Sound is on by default. Browsers only start audio after a user gesture,
+// so switch it on at the first key press or click unless the player muted it.
+let soundAsked=false;
+try { soundAsked=localStorage.getItem('sound')==='off' } catch { /* private mode */ }
+function autoSound(e) {
+  if (soundAsked || !hub.keys) return;
+  soundAsked=true;
+  if (e.target?.closest?.('#sound') || (e.key && e.key.toLowerCase()==='v')) return;
+  if (!sound) $('sound').click()
+}
+document.addEventListener('keydown',autoSound,true);
+document.addEventListener('pointerdown',autoSound,true);
+
+export { setTyres, ratios, topSpeed, turboSpeed, maxKmh, gearIndex, shiftTime, rpm, load, deceleration, boost, flameTime, flameStrength, onThrottle, wasBoosting, resetEngine, backfire, downshift, gearLabel, powertrain, audio, motor, sound, engineAudio, updateSound };
+
+// Shared AudioContext for effects; null while the sound toggle is off.
+function sfxContext() {
+  if (!audio || !sound || document.hidden) return null;
+  if (audio.state==='suspended') audio.resume();
+  return audio
+}
+export { sfxContext };

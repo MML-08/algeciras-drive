@@ -429,10 +429,13 @@ function boardStreetCar(c) {
   group?.splice(group.indexOf(c),1);
   c.solid?.p.fill(1e7);
   hub.x=c.x; hub.z=c.z; hub.angle=c.a;
-  hub.carPaint.value.set(c.paint);
+  // Keep the colour the street car showed: its paint, or its fixed livery.
+  hub.carPaint.value.set(kind.fixed && kind.livery ? kind.livery : c.paint);
   hub.carKind=c.kind;
   hub.car.scale.set(1,kind.tall,kind.length/4.46);
   c.x=prev.x; c.z=prev.z; c.a=prev.a; c.paint=prev.paint; c.kind=prev.kind;
+  const left=streetKinds[c.kind];
+  if (left?.fixed && left.base) c.paint=left.base.getHex();
   c.solid=solidBox(c.x,c.z,1.82,streetKinds[c.kind].length,c.a,'vehicle');
   placeCar(c);
   for (const b of streetDraws) b.userData.cars.length=0

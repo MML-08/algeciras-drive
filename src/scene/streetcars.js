@@ -38,9 +38,19 @@ function bodyColour(mesh) {
     e[0]++; e[1] += r; e[2] += gg; e[3] += b;
     bins.set(k, e)
   }
-  let best = null;
-  for (const e of bins.values()) if (!best || e[0] > best[0]) best = e;
-  return best ? new THREE.Color().setRGB(best[1] / best[0] / 255, best[2] / best[0] / 255, best[3] / best[0] / 255, THREE.SRGBColorSpace) : fallback
+  // The most common colour is the tinted body; the livery a fixed-colour
+  // vehicle shows is its largest saturated colour (the van's box, not its cab).
+  let best = null, livery = null, score = 0;
+  for (const e of bins.values()) {
+    if (!best || e[0] > best[0]) best = e;
+    const r = e[1] / e[0], g = e[2] / e[0], b = e[3] / e[0], hi = Math.max(r, g, b), sat = hi ? (hi - Math.min(r, g, b)) / hi : 0;
+    if (e[0] * (.25 + sat) > score) { score = e[0] * (.25 + sat); livery = e }
+  }
+  const rgb = e => new THREE.Color().setRGB(e[1] / e[0] / 255, e[2] / e[0] / 255, e[3] / e[0] / 255, THREE.SRGBColorSpace);
+  if (!best) return fallback;
+  const colour = rgb(best);
+  colour.livery = rgb(livery);
+  return colour
 }
 
 function material(map, base) {
@@ -116,6 +126,7 @@ function loadStreetCars(scene, capacity, ready) {
       batch.visible = false;
       scene.add(batch);
       kind.base = base;
+      kind.livery = base.livery || base;
       kind.batch = batch;
       ready(index)
     }).catch(() => { /* keep the original parked cars */ })

@@ -1,4 +1,5 @@
 import { hub, register } from '../core/hub.js';
+import { WEAPONS } from '../core/weapons.js';
 import { PI, abs, atan2, cos, max, min, sin } from '../core/network.js';
 import { T, blob, box, mesh, quad, scene } from '../scene/world.js';
 register({ get driver() { return driver }, set driver(v) { driver = v }, get makeDriver() { return makeDriver }, set makeDriver(v) { makeDriver = v }, get poseDriver() { return poseDriver }, set poseDriver(v) { poseDriver = v } });
@@ -66,9 +67,68 @@ function makeDriver() {
     loft([[-.222,.048,.048],[-.264,.043,.042]],0x174f50,8);
     blob(0,-.321,0,.042,.084,.055,skin,8);
     const elbow=joint(shoulder,0,-.285,0);
+    if (side===1) {
+      // Pistol in the hand: barrel along the forearm, grip hanging below.
+      box(0,-.2,0,.04,.24,.05,0x222428);
+      box(0,-.06,.03,.034,.1,.04,0x3a2a1c);
+      const gun=joint(elbow,0,-.3,0);
+      const mk=(parent,y)=>{ const o=new T.Object3D(); o.position.set(0,y,0); parent.add(o); return o };
+      const muzzle=mk(gun,-.2);
+      // Submachine gun: short body, stubby barrel, long magazine below.
+      box(0,-.26,0,.045,.4,.06,0x2b2d31);
+      box(0,-.52,0,.022,.14,.022,0x222428);
+      box(0,-.3,.1,.03,.06,.15,0x222428);
+      box(0,.02,0,.03,.18,.045,0x3a2a1c);
+      const smg=joint(elbow,0,-.3,0);
+      const sm=mk(smg,-.6);
+      // Shotgun: long barrel, wooden pump under it, wooden stock.
+      box(0,-.6,0,.04,.75,.04,0x222428);
+      box(0,-.48,.035,.06,.22,.045,0x3a2a1c);
+      box(0,-.1,0,.05,.3,.075,0x3a2a1c);
+      box(0,-.3,0,.055,.14,.06,0x2b2d31);
+      const shotgun=joint(elbow,0,-.3,0);
+      const gm=mk(shotgun,-.98);
+      // Rifle: long barrel along the forearm, stock back, magazine below.
+      box(0,-.62,0,.034,.7,.034,0x222428);
+      box(0,-.05,0,.05,.32,.07,0x3a2a1c);
+      box(0,-.3,.035,.04,.1,.06,0x2b2d31);
+      box(0,-.6,-.03,.014,.12,.014,0x111214);
+      const rifle=joint(elbow,0,-.3,0);
+      const rm=mk(rifle,-.97);
+      // Sniper: very long barrel, big scope on top, thick stock.
+      box(0,-.8,0,.03,.95,.03,0x222428);
+      box(0,-.4,-.065,.045,.3,.045,0x111214);
+      box(0,-.4,-.04,.015,.05,.03,0x2b2d31);
+      box(0,-.04,0,.055,.4,.08,0x2f3a26);
+      box(0,-.3,.03,.035,.08,.05,0x2b2d31);
+      const sniper=joint(elbow,0,-.3,0);
+      const sn=mk(sniper,-1.28);
+      // Grenade held in the hand.
+      blob(0,-.03,0,.055,.07,.055,0x4d5a3a,8);
+      box(0,-.1,0,.02,.03,.02,0x222428);
+      box(.05,-.03,0,.01,.07,.02,0x9a9a9a);
+      const nade=joint(elbow,0,-.3,0);
+      const nm=mk(nade,-.03);
+      // RPG: round tube resting on the right shoulder, aimed with the
+      // body; rear venturi behind, conical warhead in front, two grips below.
+      loft([[.5,.085,.085],[.42,.06,.06],[-.55,.06,.06]],0x4d5a3a,10);
+      loft([[-.55,.045,.045],[-.62,.075,.075],[-.78,.07,.07],[-.92,.012,.012]],0x6b3a2a,10);
+      box(0,-.2,.1,.03,.07,.1,0x222428);
+      box(0,-.42,.09,.03,.06,.08,0x222428);
+      box(-.07,-.1,-.04,.02,.12,.05,0x2b2d31);
+      const rpg=joint(torso,.17,.56,0);
+      const pm=mk(rpg,-.92);
+      const fist=mk(elbow,-.3);
+      const guns=[fist,gun,smg,shotgun,rifle,sniper,rpg,nade];
+      guns.forEach((g,i)=>g.visible=i===1);
+      root.userData.guns=guns;
+      root.userData.rpg=rpg;
+      root.userData.muzzles=[fist,muzzle,sm,gm,rm,sn,pm,nm];
+      root.userData.muzzle=muzzle
+    }
     limbs.push({side,hip,knee,shoulder,elbow})
   }
-  root.userData={torso,head,limbs};
+  root.userData={...root.userData,torso,head,limbs};
   scene.add(root);
   return root
 }
@@ -86,12 +146,49 @@ function poseDriver(p,h,visible) {
   driver.rotation.y=-p.heading;
   torso.rotation.set(running ? -.19 : -.035,swing*.12,0);
   head.rotation.y=max(-.68,min(.68,atan2(sin(p.heading-p.yaw),cos(p.heading-p.yaw))));
+  const wi=hub.weapon|0, ud=driver.userData, kind=WEAPONS[wi]?.pose||'pistol';
+  ud.guns.forEach((g,i)=>g.visible=i===wi);
+  ud.muzzle=ud.muzzles[wi];
   for (const {side,hip,knee,shoulder,elbow} of limbs) {
     const cycle=side*swing, bend=p.moving ? max(0,side*cos(p.stride)) : 0;
     hip.rotation.x=(running ? .81 : .52)*cycle+.12;
     knee.rotation.x=-.14-bend*(running ? 1.14 : .51);
     shoulder.rotation.set(-cycle*(running ? .73 : .43)-.18,0,side*.095);
-    elbow.rotation.x=running ? 1.09 : .32+.16*abs(swing)
+    elbow.rotation.x=running ? 1.09 : .32+.16*abs(swing);
+    if (kind==='rpg') {
+      // RPG always on the shoulder, hands on the grips under the tube.
+      ud.rpg.rotation.x=1.5+p.pitch*.3;
+      if (side===1) { shoulder.rotation.set(.25+p.pitch*.2,0,.12); elbow.rotation.x=2.3 }
+      else { shoulder.rotation.set(1.15+p.pitch*.3,0,.42); elbow.rotation.x=.7 }
+      continue
+    }
+    if (kind==='fist') {
+      if (hub.punchT>0) {
+        // Straight punch with the right arm, guard up with the left.
+        if (side===1) { shoulder.rotation.set(1.5+p.pitch*.3,0,.05); elbow.rotation.x=0 }
+        else { shoulder.rotation.set(.8,0,-.3); elbow.rotation.x=1.9 }
+      }
+      continue
+    }
+    if (kind==='throw') {
+      // Hand raised beside the head; swings forward when thrown.
+      if (side===1) {
+        const k=hub.throwT>0 ? 1-hub.throwT/.3 : 0;
+        shoulder.rotation.set(2.5-k*1.5+p.pitch*.2,0,.2); elbow.rotation.x=1.5-k*1.3
+      }
+      continue
+    }
+    const up=p.aim>0, long=kind==='long', ready=long && !up;
+    if (side===1 && (up || ready)) {
+      shoulder.rotation.set((ready ? 1.05 : 1.5)+p.pitch*.3,0,.04);
+      elbow.rotation.x=0
+    }
+    if (side===-1 && kind!=='pistol') {
+      if (ready) { shoulder.rotation.set(.95+p.pitch*.3,0,-.28); elbow.rotation.x=.55; continue }
+      // Support hand forward along the weapon.
+      shoulder.rotation.set(1.45+p.pitch*.3,0,long ? -.2 : -.12);
+      elbow.rotation.x=long ? .15 : .5
+    }
   }
 }
 

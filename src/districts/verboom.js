@@ -1,7 +1,7 @@
 import { hub, register } from '../core/hub.js';
 import { elevation } from '../core/terrain.js';
 import { PI, abs, atan2, buildings, cos, floor, hypot, key, max, min, sin } from '../core/network.js';
-import { insideRing, localObstacle, solidBox, solidCircle } from '../core/roam.js';
+import { floorObstacle, insideRing, localObstacle, rampObstacle, solidBox, solidCircle } from '../core/roam.js';
 import { low } from '../core/graphics.js';
 import { T, box, cells, col, colors, cylinder, disc, meshIndices, polygon, pos, quad, tri } from '../scene/world.js';
 import { shrub } from '../scene/vegetation.js';
@@ -84,6 +84,8 @@ const verboom = (() => {
         if (inDeck(x, z)) high = max(high, G(x, z));
     return high + .03
   })();
+  // Collision: the deck is a floor at D that walkers and cars stand on.
+  floorObstacle(DECK_FLAT, D);
 
   // Car ramp beside the west block and the stairs that climb next to it.
   const RAMP = [[-688.2, -481.6], [-682, -485.3], [-673.2, -469.7], [-679.6, -464.9]];
@@ -706,7 +708,8 @@ const verboom = (() => {
         railing(p, q, ya, yb)
       }
     });
-    localObstacle(STAIR.flat())
+    // The stairs climb from the street at STAIR[2] up to the deck at STAIR[1].
+    rampObstacle(STAIR.flat(), {x0: STAIR[2][0], z0: STAIR[2][1], x1: STAIR[1][0], z1: STAIR[1][1], y0: foot, y1: D})
   }
   // The open ramp down into the block, walled and gated at the street.
   {
