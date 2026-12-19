@@ -239,6 +239,7 @@ function resolveMove(X, Z, a, placing = false, walking = false, track = null, li
   for (let pass = 0; pass < 3; pass++) {
     let corrected = false;
     for (const obj of list) {
+      if (obj.disabled) continue;
       if (X < obj.left || X > obj.right || Z < obj.top || Z > obj.bottom) continue;
       // Drive up onto kerbed islands, and over whatever the car has jumped.
       // Raised floors never block walkers or placement: walkTop decides

@@ -456,6 +456,7 @@ function flushFronts(parent) {
 }
 
 function building(h, p, detail, style) {
+  if (p === hub.truchaFootprint) return;
   if (p[0] === 1247.8 && p[1] === 5870.4) return; // Punta Carnero
   if (hub.rinconcilloBuilding(p)) return;
   if (p[0] === -800.9 && p[1] === 298.9) return; // Teatro Florida
