@@ -348,8 +348,10 @@ function carAim() {
   if (w.melee) return;
   const range = w.range || 80, yaw = atan2(aimDir.x, aimDir.z);
   let best = .2;
-  for (const n of npcs) {
-    if (!n.live || n.st === 1) continue;
+  const units=hub.action?.patrols;
+  const targets=units?.length ? npcs.concat(units.map(c=>c.officer).filter(n=>n?.hp)) : npcs;
+  for (const n of targets) {
+    if (!n.unit && (!n.live || n.st === 1)) continue;
     const dx = n.x - aimFrom.x, dz = n.z - aimFrom.z, d = hypot(dx, dz);
     if (d < 2 || d > range) continue;
     const off = Math.abs(atan2(Math.sin(atan2(dx, dz) - yaw), Math.cos(atan2(dx, dz) - yaw)));
@@ -539,6 +541,8 @@ function march(p, c, d, maxT, npcsToo) {
     const x = c.x + d.x * t, y = c.y + d.y * t, z = c.z + d.z * t;
     if (y <= deckHeight(x, z, p.track) || insideBuilding(x, z, y)) break;
     if (npcsToo) {
+      victim=hub.action?.police.targetAt(x,y,z);
+      if(victim) break;
       for (const n of npcs) if (n.live && n.st !== 1 && Math.abs(n.x - x) < .45 && Math.abs(n.z - z) < .45 && y > n.y && y < n.y + 1.8) { victim = n; break }
       if (victim) break
     }
@@ -558,7 +562,7 @@ function muzzlePos(m, cam) {
 
 function fire() {
   const p = shooter();
-  if (!p || hub.flat || hub.wheel || cool > 0) return;
+  if (!p || hub.flat || hub.wheel || hub.action?.interior.position || cool > 0) return;
   const w = WEAPONS[weapon];
   // Fists in the car: the gun is away and the trigger does nothing.
   if (p.car && w.melee) return;
@@ -569,7 +573,7 @@ function fire() {
   if (p.car) { carAim(); d = aimDir.clone(); c = aimFrom.clone(); if (w.sticky || w.grenade) c.y += .5 }
   else { d = cam.getWorldDirection(new THREE.Vector3()); c = cam.position }
   if (w.melee) return punchNpc(p, d);
-    hub.action?.reportShot();
+  hub.action?.police.reportShot();
   p.aim = 2.5;
   if (w.rocket) return rocket(p, c, d, cam);
   if (w.grenade) return grenade(p, c, d, cam);
@@ -589,6 +593,10 @@ function fire() {
   p.pitch += w.kick; shake = Math.max(shake, w.kick * 4 + .02);
   for (const v of victims) {
     const {x, z} = v.pushed, l = hypot(x, z) || 1; v.pushed = null;
+    if(v.unit) {
+      hub.action.police.damage(v,w.pellets>1 || w.zoom ? 2 : 1);
+      continue;
+    }
     // closer hits push harder (shotgun at point blank)
     const k = w.push * (w.pellets > 1 ? Math.max(.3, 1 - hypot(v.x - p.x, v.z - p.z) / w.range) * 1.6 : 1);
     topple(v, p); knock(v, x / l * k, z / l * k)
@@ -601,6 +609,12 @@ function punchNpc(p, d) {
   hub.punchT = .25;
   SFX.punch();
   const l = hypot(d.x, d.z) || 1, fx = d.x / l, fz = d.z / l;
+  for(const c of hub.action?.patrols||[]) {
+    const n=c.officer;
+    if(!n?.hp) continue;
+    const dx=n.x-p.x,dz=n.z-p.z;
+    if(hypot(dx,dz)<1.65 && dx*fx+dz*fz>0) return hub.action.police.damage(n,1);
+  }
   for (const n of npcs) {
     if (!n.live || n.st === 1) continue;
     const dx = n.x - p.x, dz = n.z - p.z, dd = hypot(dx, dz);
@@ -755,12 +769,17 @@ function stepRocket(r, dt) {
     pos.addScaledVector(r.dir, s); r.dist += s;
     const {x, y, z} = pos;
     let bang = r.dist > 150 || y <= deckHeight(x, z, p?.track ?? null) || insideBuilding(x, z, y) || (y < 1.5 && overWater(x, z));
+    if(hub.action?.police.targetAt(x,y,z)) bang=true;
     if (!bang) for (const n of npcs) if (n.live && n.st !== 1 && Math.abs(n.x - x) < .6 && Math.abs(n.z - z) < .6 && y > n.y - .2 && y < n.y + 1.9) { bang = true; break }
     if (bang) { r.live = r.g.visible = false; explode(x, y, z); return }
   }
   r.g.children[2].scale.setScalar(.8 + Math.random() * .6)
 }
 function explode(x, y, z, R = 8) {
+  for(const c of hub.action?.patrols||[]) {
+    const n=c.officer;
+    if(n?.hp && hypot(x-n.x,y-n.y,z-n.z)<R) hub.action.police.damage(n,2);
+  }
   if (!blastGeo) blastGeo = new THREE.IcosahedronGeometry(1, 1);
   let b = blasts.find(o => !o.live);
   if (!b) {

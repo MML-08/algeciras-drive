@@ -1,11 +1,12 @@
 import { hub } from '../core/hub.js';
 import { T } from '../scene/world.js';
 import { furnish } from './furniture.js';
+import { shopRoom } from './shopRoom.js';
 
 // An original interior in its own coordinate system. The outside position
 // stays at the threshold so the parked vehicle and city streaming stay put.
 const height=3.25, blocks=[[],[]];
-let room, camera, pos;
+let room, camera, pos, shop;
 function build() {
   room=new T.Scene();
   camera=new T.PerspectiveCamera(73,1,.035,32);
@@ -74,20 +75,30 @@ function build() {
   });
   room.add(batch);
 }
-function enter() {
-  if(!room) build();
+function enter(store=null) {
+  shop=store;
+  if(shop) shop.room??=shopRoom(T,shop.candy);
+  else if(!room) build();
+  camera??=new T.PerspectiveCamera(73,1,.035,32);
   document.body.classList.add('indoors');
-  pos={x:0,z:4.96,y:0};
+  pos={x:0,z:shop?4.1:4.96,y:0};
   hub.walker.yaw=0; hub.walker.pitch=-.12;
   hub.keys={};
 }
 function leave() {
   document.body.classList.remove('indoors');
   pos=null;
-  hub.walker.yaw=1.64; hub.walker.pitch=-.12;
+  hub.walker.yaw=shop?shop.yaw:1.64; hub.walker.pitch=-.12;
+  shop=null;
   hub.keys={};
 }
 function move(x,z) {
+  if(shop) {
+    if(Math.abs(x)>3.7 || Math.abs(z)>4.65 || z< -2.22) return;
+    if(shop.room.blocks.some(([a,b,w,d])=>Math.abs(x-a)<w && Math.abs(z-b)<d)) return;
+    pos.x=x;pos.z=z;
+    return;
+  }
   if(Math.abs(x)>4.63 || Math.abs(z)>5.39) return;
   const onStairs=x>3.1 && z<.4 && z> -4.4;
   const y=onStairs ? height*(.4-z)/4.8 : pos.y>height/2 ? height : 0;
@@ -111,7 +122,9 @@ function render() {
   camera.updateProjectionMatrix();
   camera.position.set(pos.x,pos.y+1.62,pos.z);
   camera.rotation.set(hub.walker.pitch,-hub.walker.yaw,0,'YXZ');
-  hub.renderer.render(room,camera);
+  hub.renderer.render(shop?shop.room.scene:room,camera);
 }
 export const interior={enter,leave,step,render,get position(){return pos},
-  get exit(){return pos && pos.y===0 && Math.abs(pos.x)<1.3 && pos.z>4.3}};
+  get shop(){return shop},
+  get counter(){return shop && Math.abs(pos.x)<2.3 && pos.z< -1},
+  get exit(){return pos && pos.y===0 && Math.abs(pos.x)<1.3 && pos.z>(shop?3.5:4.3)}};

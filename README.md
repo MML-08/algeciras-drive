@@ -50,9 +50,17 @@ The transport.js data uses the same OpenStreetMap extract and ODbL licence as ci
 
 In 3D, open **M** and select **Núcleo 4 · Trucha**. Press **K** to raise the gate and drive forward slowly. Stop under the porch, press **F** to get out, walk towards the wooden door and press **K** to enter. Walk up the staircase on the right. Return to the front door and press **K** to go outside. The white frontage, tree and sign follow the player's description. The furnished interior is fictional. The beige house opposite uses the Catastro outline and a [Street View reference](https://www.google.com/maps/@?api=1&map_action=pano&viewpoint=36.1075194,-5.4417938&heading=107&pitch=0&fov=75).
 
-**Estanco** and **Don Caramelo** are fictional game locations marked in gold on the minimap. Approach a counter on foot, press **K** and stay there for three seconds. Move away or press **K** again to cancel. A completed robbery or firing a weapon brings police. Patrols follow the player's trail. Get over 90 m away for seven seconds to keep the loot. Staying within five metres on foot or at low speed for three seconds forfeits it. Money lasts until reload. Shops reopen after 90 seconds of play.
+### Shops, upgrades and police
 
-Run `python tools/check_action.py` after `npm run build` with Playwright and local Chrome to test this route.
+The map uses the published locations of [Estanco 17, Cuatro Vientos 8](https://postmapia.com/es/espana/andalucia/algeciras/estanco-17-algeciras) and [Don Caramelo, Avenida Capitán Ontañón](https://actualidadsur.es/sitio/don-caramelo-algeciras). Their entrances are fitted to the nearest façade in the game. Store layouts, products, staff and events are fictional.
+
+Select a shop with **M**, get out with **F** and press **K** on foot near the entrance. Walk to the counter. **K** buys a vehicle upgrade and **L** starts a three-second robbery. Move away or press **K** to cancel. A completed robbery returns the player to the street and starts a pursuit. The shop closes for 90 seconds of play. Return to the entrance and press **K** to leave after shopping.
+
+- A Don Caramelo motor upgrade costs €220 and adds 10% of the original acceleration. An Estanco brake upgrade costs €180 and adds 12% of the original braking force. Each has three levels. The browser saves upgrades and banked cash locally when storage is available.
+- Shots, robberies and prolonged pursuits raise the wanted level. One to five stars bring 1, 2, 3, 5 and 7 cars respectively. From two stars a unit aims ahead of the driver. At three and five stars extra units set roadblocks. Red dots indicate roadblocks, blue dots mark units and gold dots mark shops.
+- Officers dismount near slow or stationary targets and chase on foot. They can be defeated and replaced. A three-second arrest confiscates the current loot. To escape, get more than 90 m away from all active pursuers for 8–12 seconds depending on the wanted level. The HUD shows the countdown.
+
+Run `python tools/check_action.py` after `npm run build` with Playwright and local Chrome. It checks parking, stairs, both shop interiors, arrests, simulated escape, purchases across reloads, close contact, five levels, checkpoints and officer damage.
 
 The author and owner of the source building information is the Dirección General del Catastro (Ministerio de Hacienda), [INSPIRE Buildings, municipality 11004](https://www.catastro.hacienda.gob.es/webinspire/). The [Cádiz feed](https://www.catastro.hacienda.gob.es/INSPIRE/buildings/11/ES.SDGC.bu.atom_11.xml) lists the Algeciras archive. The included adaptation uses 23,743 simplified volumes from building parts. Heights are estimated from above-ground storeys. Small parts are merged and footprints are trimmed around roads. The procedural windows, businesses and balconies are illustrative. No source owner or resident details are used.
 

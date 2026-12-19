@@ -1,8 +1,5 @@
 import { hub } from '../core/hub.js';
-import { nearest, junctions } from '../core/network.js';
-import { elevation } from '../core/terrain.js';
-import { T, scene } from '../scene/world.js';
-import { streetKinds, makeSkin } from '../scene/streetcars.js';
+import { police } from './police.js';
 import { home, shops } from '../districts/nucleo.js';
 import { interior } from '../districts/interior.js';
 
@@ -17,113 +14,71 @@ prompt.style.width='max-content';
 prompt.style.height='auto';
 status.style.top='12%';
 status.style.pointerEvents='none';
-let till=null, elapsed=0, cash=0, loot=0, escape=0, arrest=0, clock=0;
-const patrols=[];
+const wallet={cash:0,motor:0,brakes:0};
+const storageKey='algeciras.wallet.v1';
+try {
+  const saved=JSON.parse(localStorage.getItem(storageKey));
+  for(const key of Object.keys(wallet)) {
+    const value=saved?.[key];
+    if(Number.isSafeInteger(value) && value>=0 && (key==='cash' || value<=3)) wallet[key]=value;
+  }
+} catch {}
+function save() {
+  try {localStorage.setItem(storageKey,JSON.stringify(wallet))} catch {}
+}
+let till=null,elapsed=0,loot=0;
+const {patrols}=police;
 const player=()=>hub.walker||hub;
 const distance=(a,b)=>Math.hypot(a.x-b.x,a.z-b.z);
 const text=(el,value)=>{
   el.hidden=!value;
   if(el.textContent!==value) el.textContent=value;
 };
-
-function patrolModel() {
-  const group=new T.Group();
-  function part(x,y,z,w,h,d,color) {
-    const mat=new T.MeshBasicMaterial({color});
-    const m=new T.Mesh(new T.BoxGeometry(w,h,d),mat);
-    m.position.set(x,y,z);
-    group.add(m);
-    return m;
-  }
-  if(streetKinds[7].skin) group.add(makeSkin(streetKinds[7]));
-  else {
-    part(0,.66,0,1.9,.78,4.4,0xf6f7fa);
-    part(0,1.28,.16,1.73,.58,2.4,0x263e50);
-    part(0,.65,0,1.94,.27,4.41,0x15438b);
-    for(const a of [-.9,.9]) for(const b of [-1.4,1.4]) part(a,.34,b,.27,.68,.68,0x161b22);
-  }
-  const lamps=[-1,1].map(s=>part(.32*s,1.8,0,.57,.17,.28,s<0?0x1166ff:0xff2542));
-  scene.add(group);
-  return {group,lamps};
+const robbery=document.createElement('button');
+robbery.style.cssText=prompt.style.cssText;
+robbery.style.bottom='calc(17% + 50px)';
+robbery.style.background='#842f39';
+robbery.textContent='L · Atracar';
+robbery.hidden=true;
+document.body.append(robbery);
+function buy(s) {
+  if(wallet[s.perk]>=3) return;
+  if(wallet.cash<s.price) return hub.teleportNotice('Faltan '+(s.price-wallet.cash)+' €');
+  wallet.cash-=s.price;
+  wallet[s.perk]++;
+  save();
+  hub.teleportNotice(s.item+' · Nivel '+wallet[s.perk]+' instalado');
 }
-
-// Start on the road and follow the player's trail through turns instead
-// of steering across buildings. Each pursuing unit owns its own queue.
-function dispatch(p,dir) {
-  const road=nearest(p.x,p.z,true);
-  let s=road.s, from={x:road.x,z:road.z}, left=78;
-  const path=[from];
-  for(let i=0;i<24 && left>0;i++) {
-    const end=dir>0?{x:s.X,z:s.Z}:{x:s.x,z:s.z};
-    const d=distance(from,end);
-    if(d>=left) {
-      path.unshift({x:from.x+(end.x-from.x)*left/d,z:from.z+(end.z-from.z)*left/d});
-      break;
-    }
-    left-=d;
-    path.unshift(end);
-    const next=junctions.get(end.x+','+end.z)?.links.find(l=>l!==s && !l.route.structure);
-    if(!next) break;
-    dir=next.x===end.x && next.z===end.z?1:-1;
-    s=next; from=end;
-  }
-  const index=patrols.length;
-  const model=pool[index]??=patrolModel();
-  model.group.visible=true;
-  patrols.push({...model,...path.shift(),path});
+function rob() {
+  if(!interior.counter || hub.mode || hub.flat || till) return;
+  till=interior.shop;
+  elapsed=0;
+  hub.invalidate();
 }
-const pool=[];
-function pursue(dt,p) {
-  let nearestCar=Infinity;
-  for(const [i,c] of patrols.entries()) {
-    if(distance(c.path.at(-1)??c,p)>1.4) c.path.push({x:p.x,z:p.z});
-    let budget=dt*(hub.walker?8.6:19+3*i);
-    while(budget>0 && c.path.length) {
-      const next=c.path[0], d=distance(c,next);
-      if(d<.05) { c.path.shift(); continue }
-      const move=Math.min(budget,d,Math.max(0,distance(c,p)-2.9));
-      if(!move) break;
-      c.group.rotation.y=-Math.atan2(next.x-c.x,c.z-next.z);
-      c.x+=(next.x-c.x)*move/d;
-      c.z+=(next.z-c.z)*move/d;
-      budget-=move;
-    }
-    c.group.position.set(c.x,elevation(c.x,c.z)+.05,c.z);
-    c.lamps.forEach((lamp,j)=>lamp.visible=(Math.floor(clock*7)+j)%2===0);
-    nearestCar=Math.min(nearestCar,distance(c,p));
-  }
-  arrest=nearestCar<5 && (hub.walker || Math.abs(hub.speed)<3) ? arrest+dt : 0;
-  escape=nearestCar>90 ? escape+dt : 0;
-  if(arrest>=3 || escape>=7) {
-    if(escape>=7) cash+=loot;
-    hub.teleportNotice(arrest>=3?'Detenido · Botín confiscado':'Has escapado · +'+loot+' €');
-    for(const c of patrols) c.group.visible=false;
-    patrols.length=0;
-    loot=arrest=escape=0;
-    return '';
-  }
-  const message=arrest?'Detención en '+Math.ceil(3-arrest)+' s':escape?'Escapa en '+Math.ceil(7-escape)+' s':'Policía a '+Math.round(nearestCar)+' m';
-  return '★'.repeat(patrols.length)+' · '+message+' · Botín '+loot+' €';
-}
-
-function shopNear(p) {
-  return shops.find(s=>p.x>s.x+1 && distance(p,s)<4.4);
-}
+robbery.onclick=rob;
 function choice() {
-  if(interior.position) return interior.exit?['K · Salir de casa',interior.leave]:[];
+  if(till) return ['K · Cancelar atraco',()=>{till=null}];
+  if(interior.position) {
+    const s=interior.shop;
+    if(interior.exit) return ['K · Salir',interior.leave];
+    if(interior.counter) return wallet[s.perk]>=3 ? [s.item+' · Nivel máximo'] :
+      ['K · '+s.item+' +'+(s.perk==='motor'?10:12)+'% · '+s.price+' €',()=>buy(s)];
+    return s?['Acércate al mostrador']:[];
+  }
   const p=player(),[a,b]=home.local(p);
   if(hub.walker && Math.abs(a)<2.6 && b>0 && b<2.8)
-    return patrols.length?['Pierde a la policía para entrar']:['K · Entrar en casa',interior.enter];
+    return police.stars?['Pierde a la policía para entrar']:['K · Entrar en casa',()=>interior.enter()];
   if(Math.abs(a)<5 && b>0 && b<13)
     return home.busy?['Verja en movimiento…']:['K · '+(home.open?'Cerrar':'Abrir')+' verja',home.toggle];
-  const s=shopNear(p);
-  if(till) return ['K · Cancelar atraco',()=>{till=null}];
-  if(s && hub.walker) {
+  const s=shops.find(s=>distance(p,s)<14);
+  if(!s) return [];
+  const front=(p.x-s.x)*Math.sin(s.yaw)-(p.z-s.z)*Math.cos(s.yaw);
+  if(hub.walker && front>.45 && distance(p,s)<4.4) {
+    if(police.stars) return ['Pierde a la policía para entrar'];
     if(s.cooldown>0) return [s.name+' · Cerrado '+Math.ceil(s.cooldown)+' s'];
-    return ['K · Atracar '+s.name,()=>{ till=s; elapsed=0 }];
+    return ['K · Entrar en '+s.name,()=>interior.enter(s)];
   }
-  const nearby=shops.find(s=>distance(p,s)<13);
-  return nearby?[nearby.name+(hub.walker?' · Acércate al mostrador':' · F para bajar')]:[];
+  return [s.name+(hub.walker?' · Acércate a la puerta':' · F para bajar')];
 }
 function interact() {
   if(hub.mode || hub.flat || hub.wheel) return;
@@ -132,34 +87,37 @@ function interact() {
 }
 prompt.onclick=interact;
 function tick(dt) {
-  if(hub.flat) { prompt.hidden=status.hidden=true; return false }
-  clock+=dt;
+  if(hub.flat) { prompt.hidden=status.hidden=robbery.hidden=true;return false }
   home.update(dt);
   for(const s of shops) s.cooldown=Math.max(0,s.cooldown-dt);
-  const p=player();
   if(till) {
-    if(!hub.walker || shopNear(p)!==till) {
+    if(!interior.counter) {
       till=null;
       hub.teleportNotice('Atraco cancelado');
     } else if((elapsed+=dt)>=3) {
-      loot+=till.reward;
+      loot=till.reward;
       till.cooldown=90;
-      if(patrols.length<2) dispatch(p,patrols.length?-1:1);
-      escape=0;
-      hub.teleportNotice(till.name+' · +'+till.reward+' € · ¡Huye!');
+      interior.leave();
+      police.alert(1);
+      hub.teleportNotice(till.name+' · +'+loot+' € · ¡Huye!');
       till=null;
     }
   }
-  const wanted=patrols.length?pursue(dt,p):'';
+  const result=police.update(dt,player());
+  if(result==='arrest' || result==='escape') {
+    if(result==='escape') { wallet.cash+=loot;save() }
+    hub.teleportNotice(result==='arrest'?'Detenido · Botín confiscado':'Has escapado · +'+loot+' €');
+    loot=0;
+  }
   const floor=interior.position;
+  const balance='Saldo '+wallet.cash+' €';
+  const wanted='★'.repeat(police.stars)+'☆'.repeat(5-police.stars)+' · '+result+(loot?' · Botín '+loot+' €':'');
   text(status,till?'Atraco · '+Math.floor(elapsed/3*100)+' % · Quédate junto al mostrador':
-    wanted || (floor?(floor.y>1.6?'Planta alta · Escalera al fondo':'Planta baja · Escalera a la derecha'):cash?'Saldo '+cash+' €':''));
+    police.stars?wanted:interior.shop?interior.shop.name+' · '+balance:
+    floor?(floor.y>1.6?'Planta alta · Escalera al fondo':'Planta baja · Escalera a la derecha'):wallet.cash?balance:'');
   text(prompt,choice()[0]||'');
-  return !!(till || patrols.length || home.busy);
+  robbery.hidden=!interior.counter || !!till;
+  return !!(till || police.stars || home.busy);
 }
-hub.action={interact,tick,interior,home,shops,patrols,get cash(){return cash},
-  reportShot(){
-    if(!patrols.length && !interior.position) dispatch(player(),1);
-    escape=0;
-  },
-  get locked(){return !!(till || patrols.length || interior.position)}};
+hub.action={interact,rob,tick,interior,home,shops,patrols,police,wallet,get cash(){return wallet.cash},
+  get locked(){return !!(till || police.stars || interior.position)}};

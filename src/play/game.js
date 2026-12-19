@@ -434,6 +434,7 @@ function drive(dt, updateRoad=true) {
       Z = z - cos(vAng) * advance;
     const lift = hub.carPassage ? 0 : cy-deckHeight(X,Z,null);
     let result = resolveMove(X,Z,angle,false,false,hub.carPassage,lift);
+    if(result && !hub.flat) hub.action?.police.contact(result.x,result.z);
     // A car coming down beside a building hits its wall rather than passing in.
     if (result && airborne && !result.track && insideBuilding(result.x,result.z,cy)) result = {x, z, contact: true};
     if (!result) speed = 0;
@@ -857,9 +858,10 @@ function gps(big = false) {
   }
   if (!big && !hub.flat && hub.action) {
     for (const marker of [...hub.action.shops,...hub.action.patrols]) {
+      const location=marker.officer?.hp?marker.officer:marker;
       c.beginPath();
-      c.arc(marker.x,marker.z,10/scale,0,2*PI);
-      c.fillStyle=marker.name ? '#f3bb47' : '#216aff';
+      c.arc(location.x,location.z,10/scale,0,2*PI);
+      c.fillStyle=marker.name ? '#f3bb47' : marker.barricade.visible?'#ef3428':'#216aff';
       c.fill();
       c.lineWidth=3/scale;
       c.strokeStyle=marker.name ? '#42281b' : '#ff5269';
@@ -1011,7 +1013,7 @@ function updateControls() {
   bindings.push(['F or Enter',hub.walker ? 'Get back in near the car' : 'Get out when stopped'],['C',hub.flat ? 'Change zoom' : 'Change camera']);
   if ($('game').requestPointerLock) bindings.push(['Click / Esc','Capture / release mouse']);
   if (!hub.flat) bindings.push(['G','Free flight']);
-  if (!hub.flat) bindings.push(['K','Gate, front door or shop counter']);
+  if (!hub.flat) bindings.push(['K','Gate, entrance or purchase'],['L','Rob shop at counter']);
   bindings.push(['M','Map &amp; fast travel'],['V','Toggle engine sound']);
   $('bindings').innerHTML=bindings.map(([hotkey,label])=>'<b>'+hotkey+'</b><span>'+label+'</span>').join('');
   miniX=undefined
@@ -1074,6 +1076,7 @@ window.onkeydown = e => {
   const k=e.key.toLowerCase();
   if (e.ctrlKey || e.metaKey || e.altKey) return;
   if (!mode && !e.repeat && k==='k') return hub.action?.interact();
+  if (!mode && !e.repeat && k==='l') return hub.action?.rob();
   if (!mode && hub.action?.interior.position && ['tab','j',' ','x','c','f','r','enter'].includes(k)) return;
   if (!mode && k==='r' && hub.action?.locked) return;
   if ((k===' ' || k.startsWith('arrow')) && mode!=='pause') e.preventDefault();
@@ -1256,8 +1259,8 @@ const places = [
   ['Puente de La Juliana',-705,1685,1.005],
   ['A-7 · Nudo Sur',-1714,2450,.5],
   ['Núcleo 4 · Trucha', -162, 2500.4, -1.502, -1.502],
-  ['Estanco', -152.2, 2350, .064, -1.502],
-  ['Don Caramelo', -168.3, 2590, .064, -1.502]
+  ['Estanco 17 · Cuatro Vientos', -706.5, 790.6, 1.14, 2.71],
+  ['Don Caramelo · Capitán Ontañón', -738.5, -553.8, -.177, 1.394]
 ];
 places.forEach(([n, X, Z, a, look], i) => {
   let b = document.createElement('button');
@@ -1271,7 +1274,14 @@ places.forEach(([n, X, Z, a, look], i) => {
       if (!spot) return;
       hub.walker.yaw=look ?? a ?? hub.walker.yaw;
       teleport(spot)
-    } else spawn(X,Z,a,look);
+    } else {
+      spawn(X,Z,a,look);
+      // The central section of Capitán Ontañón is missing from the road graph.
+      if (n.startsWith('Don Caramelo')) {
+        const spot=freeSpot(X,Z,a);
+        if(spot) { teleport(spot); camAngle=overview=look }
+      }
+    }
     teleportNotice(n)
   };
   $('places').append(b)
