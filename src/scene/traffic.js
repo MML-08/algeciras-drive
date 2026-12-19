@@ -31,7 +31,9 @@ function roadNear(px, pz, rMin, rMax) {
     const list = index.get(Math.floor(x / 48) * 10000 + Math.floor(z / 48));
     if (!list?.length) continue;
     const s = list[Math.floor(Math.random() * list.length)];
-    if (s.d < 6) continue;
+    // Bridges and tunnels are drawn apart from the street network: their
+    // segments lie on the ground under the deck, so traffic keeps off them.
+    if (s.d < 6 || s.route.structure) continue;
     return s
   }
   return null
@@ -81,7 +83,7 @@ function spawnCar(px, pz, rMin) {
 // back only at a dead end.
 function nextRoad(c) {
   const [jx, jz] = ends(c.s, c.dir), j = junctions.get(jx + ',' + jz);
-  const options = j ? j.links.filter(l => l !== c.s) : [];
+  const options = j ? j.links.filter(l => l !== c.s && !l.route.structure) : [];
   if (!options.length) { c.dir = -c.dir; c.t = 0; return }
   const l = options[Math.floor(Math.random() * options.length)];
   const forward = l.x === jx && l.z === jz;
@@ -123,6 +125,7 @@ function rejoin(c) {
   const list = index.get(Math.floor(c.x / 48) * 10000 + Math.floor(c.z / 48)) || [];
   let best = null;
   for (const s of list) {
+    if (s.route.structure) continue;
     const dx = s.X - s.x, dz = s.Z - s.z, t = max(0, min(1, ((c.x - s.x) * dx + (c.z - s.z) * dz) / (s.d * s.d)));
     const d = hypot(c.x - s.x - dx * t, c.z - s.z - dz * t);
     if (!best || d < best.d) best = {s, d, t}

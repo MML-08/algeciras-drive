@@ -150,7 +150,9 @@ for (let [k, p] of areas) {
     for (let i = 0; i < p.length; i += 10) {
       let x = p[i],
         z = p[i + 1];
-      if ((nearest(x, z)?.dist ?? 30) > 7) add(x, z, detail => hub.grove(x,z,false,0,detail))
+      // A district can keep its paths clear (hub.keepClear, checked when the
+      // cell streams in, after every district has loaded).
+      if ((nearest(x, z)?.dist ?? 30) > 7) add(x, z, detail => { if (!hub.keepClear?.(x, z)) hub.grove(x,z,false,0,detail) })
     }
 }
 // Paint the street layers onto a shared surface. The markings follow precisely
@@ -651,6 +653,7 @@ for (let s of segments) {
     if (nearest(X, Z)?.dist < s.w / 2 + 1) continue;
     add(X, Z, detail => {
       if (typeof hub.principe !== 'undefined' && hub.principe.inZone(X, Z)) return; // principe.js plants its own streets.
+      if (hub.keepClear?.(X, Z)) return;
       if (detail) {
         if (rand() < .25) hub.palm(X, Z, 7);
         else hub.grove(X, Z)

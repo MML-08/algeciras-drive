@@ -3,6 +3,7 @@ import { elevation } from '../core/terrain.js';
 import { atan2, hypot, key, max, min } from '../core/network.js';
 import { passages, roadMove } from '../core/roadworks.js';
 import { box, cells, cylinder, pavement, quad } from '../scene/world.js';
+import { localObstacle } from '../core/roam.js';
 import { roadWidth } from '../scene/markings.js';
 register({ get accesoNorte() { return accesoNorte } });
 
@@ -39,9 +40,10 @@ const accesoNorte = (() => {
   const sGap0 = sAt(-330.9, -2112.3), sGap1 = sAt(-149.2, -1957);
   const sMid = (sGap0 + sGap1) / 2;
   const keys = [
-    // High enough over the old breakwater causeway for a car to pass under
-    // the 2.75 m girder, and higher still over the water.
-    [sS, nodes.find(p => p.s === sS).h + .8], [sS + 90, 12.5], [sGap0 - 60, 13.5],
+    // The viaduct leaves the ground at its abutment, where the mapped bridge
+    // begins past the N-357 junction, and climbs at about 4% over the
+    // promenade by the beach, staying high over the water.
+    [sS, nodes.find(p => p.s === sS).h + .3], [sS + 120, 12.5], [sGap0 - 60, 13.5],
     [sMid, 18], [sGap1 + 20, 15.5], [sE, 12]
   ];
   const target = s => {
@@ -71,6 +73,9 @@ const accesoNorte = (() => {
   // Ramps: the same easing roadworks.js uses, now towards the new deck level.
   for (const p of nodes) {
     if (p.s >= sS && p.s <= sE) continue;
+    // From the N-357 to the abutment the road runs on the ground, as in the
+    // aerial view: no ramp, no walls.
+    if (p.s < sS) { p.y = p.h; p.mix = 0; p.grade = true; continue }
     const before = p.s < sS, outer = before ? nodes[0] : nodes.at(-1), inner = nodes[before ? first : last];
     const t = (p.s - outer.s) / (inner.s - outer.s), f = t * t * (3 - 2 * t);
     p.y = max(outer.h + (inner.y - outer.h) * (.56 * t + .44 * f), p.h);
@@ -88,6 +93,15 @@ const accesoNorte = (() => {
     const deck = roadMove(X, Z, a, placing, walking, current);
     return deck && deck.track.bridge ? deck : hit
   };
+
+  // The generic parapets followed the old ramp. Rebuild them along the
+  // approaches where the deck now stands more than a metre off the ground.
+  for (const wall of track.walls || []) wall.p.fill(1e7);
+  for (const { a, b, span } of track.sections) {
+    if (span || a.grade || Math.max(a.y - a.h, b.y - b.h) <= 1) continue;
+    for (const r of [-W, W])
+      localObstacle([a.x + a.u * r, a.z + a.v * r, b.x + b.u * r, b.z + b.v * r], 'parapet').top = Math.max(a.y, b.y) + 1.1
+  }
 
   // ----------------------------------------------------------- stream --
   function site(x, z, fn) {
@@ -179,6 +193,29 @@ const accesoNorte = (() => {
       if (hypot(p.x - s.x - t * s.dx, p.z - s.z - t * s.dz) < roadWidth(s) * .5 + 3.5) return false
     }
     return true
+  }
+
+  // Under the bridge, between the abutment and the beach, the ground is a
+  // paved pedestrian promenade with benches, as on the real site.
+  const PAVING = 0xcbc3b1, PAVING_D = 0xc3bba9;
+  function promenade(a, b, j) {
+    const span = W + 7, n = 6;
+    for (let i = 0; i < n; i++) {
+      const r0 = -span + 2 * span * i / n, r1 = -span + 2 * span * (i + 1) / n;
+      const G = (p, r) => { const x = p.x + p.u * r, z = p.z + p.v * r; return [x, elevation(x, z) + .06, z] };
+      quad(G(a, r0), G(b, r0), G(b, r1), G(a, r1), (i + j) % 2 ? PAVING : PAVING_D, .95)
+    }
+    if (j % 4 === 0) for (const side of [-1, 1]) {
+      const r = side * (W + 4.2), x = a.x + a.u * r, z = a.z + a.v * r, y = elevation(x, z) + .06;
+      box(x, y + .38, z, 1.8, .08, .5, 0x8a6a4a, atan2(a.v, a.u) + Math.PI / 2);
+      box(x, y, z, .3, .38, .4, 0x6f7477, atan2(a.v, a.u) + Math.PI / 2)
+    }
+  }
+  for (const sec of track.sections) {
+    const { a, b, index: j } = sec;
+    if (!sec.span || a.s > sGap0 + 20) continue;
+    if (a.y - a.h < 5 || elevation(a.x, a.z) < .4) continue;
+    site((a.x + b.x) / 2, (a.z + b.z) / 2, () => promenade(a, b, j))
   }
 
   const PIER_EVERY = 12;       // nodes, about 43 m

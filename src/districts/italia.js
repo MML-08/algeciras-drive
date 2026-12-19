@@ -495,9 +495,11 @@ const italia = (() => {
     c.restore()
   }
 
-  // ------------------------------------------------------------ the reservoir --
-  // A rectangular concrete reservoir on the terrace above the cliff (the OSM
-  // polygon east of the depot) with its pump house, safety fence and gate.
+  // ---------------------------------------------------------- the pitch --
+  // The football pitch on the terrace above the cliff (OSM 550863135,
+  // leisure=pitch, sport=soccer): artificial turf painted on the ground with
+  // its markings, a tall ball-stop fence and two goals. The shore cycleway
+  // runs outside its sea side, so nothing stands there but the fence.
   const RESV = [-549, -2089.1, -495.6, -2086.6, -500.1, -1993.5, -553.5, -1996];
   const RC = [(RESV[0] + RESV[2] + RESV[4] + RESV[6]) / 4, (RESV[1] + RESV[3] + RESV[5] + RESV[7]) / 4];
   const RA = atan2(RESV[3] - RESV[1], RESV[2] - RESV[0]), RU = [cos(RA), sin(RA)], RV = [-sin(RA), cos(RA)];
@@ -508,55 +510,42 @@ const italia = (() => {
     return abs(u) < RW / 2 + pad && abs(v) < RL / 2 + pad
   };
   function drawReservoir(detail) {
-    let rim = -Infinity;
-    for (const [u, v] of [[-1, -1], [1, -1], [1, 1], [-1, 1]]) rim = max(rim, G(...RP(u * RW / 2, v * RL / 2)));
-    rim += .75;
-    const water = rim - .55;
-    const wallBox = (u, v, w, d, y0, y1, color) => { const c = RP(u, v); box(c[0], y0, c[1], w, y1 - y0, d, color, RA) };
-    const low = Math.min(...[[-1, -1], [1, -1], [1, 1], [-1, 1]].map(([u, v]) => G(...RP(u * RW / 2, v * RL / 2))));
-    // Four rim walls, a metre thick, standing on the terrace.
-    wallBox(0, -RL / 2, RW + 1, 1, low - .8, rim, 0xa9a79d);
-    wallBox(0, RL / 2, RW + 1, 1, low - .8, rim, 0xa9a79d);
-    wallBox(-RW / 2, 0, 1, RL, low - .8, rim, 0xa9a79d);
-    wallBox(RW / 2, 0, 1, RL, low - .8, rim, 0xa9a79d);
-    // Water, in two tones as the algae bloom grows.
-    const P = (u, v, y) => { const q = RP(u, v); return [q[0], y, q[1]] };
-    quad(P(-RW / 2, -RL / 2, water), P(RW / 2, -RL / 2, water), P(RW / 2, RL / 2, water), P(-RW / 2, RL / 2, water), 0x2f6b6a);
-    quad(P(-RW / 2, -RL / 2, water + .01), P(RW / 2 - 14, -RL / 2, water + .01), P(RW / 2 - 6, RL / 2, water + .01), P(-RW / 2, RL / 2, water + .01), 0x3a7f76, 1);
-    // Inner faces of the walls, above the water line.
-    for (const [a, b] of [[[-RW / 2, -RL / 2], [RW / 2, -RL / 2]], [[RW / 2, -RL / 2], [RW / 2, RL / 2]], [[RW / 2, RL / 2], [-RW / 2, RL / 2]], [[-RW / 2, RL / 2], [-RW / 2, -RL / 2]]])
-      quad(P(a[0], a[1], water - .2), P(b[0], b[1], water - .2), P(b[0], b[1], rim), P(a[0], a[1], rim), 0x8ea29a, .88);
-    // Coping stones and a mid-span walkway across the narrow side.
-    if (detail) {
-      wallBox(0, 0, RW, 1.4, rim - .08, rim + .06, 0x8d8d86);
-      for (let v = -RL / 2 + 6; v < RL / 2; v += 6) wallBox(0, v, .35, .35, water, rim + .9, 0x8d8d86)
-    }
-    // Pump house in the north-west corner.
-    const ph = RP(-RW / 2 - 6, -RL / 2 + 4), pg = G(...ph) + .1;
-    box(ph[0], pg - .5, ph[1], 6.2, 3.4 + .5, 4.4, 0xd6d1c2, RA);
-    box(ph[0], pg + 2.9, ph[1], 6.8, .22, 5, 0x6f7472, RA);
-    const door = RP(-RW / 2 - 6 + 3.15, -RL / 2 + 4);
-    box(door[0], pg, door[1], .08, 2.2, 1.4, 0x3a5a6a, RA);
-    // Perimeter safety fence 3 m outside the rim, with a gate on the south side.
-    const FW = RW / 2 + 4, FL = RL / 2 + 4;
+    // Ball-stop fence 1.2 m outside the turf, 4 m high, with a gate on the
+    // inland side.
+    const FW = RW / 2 + 1.2, FL = RL / 2 + 1.2;
     const corners = [[-FW, -FL], [FW, -FL], [FW, FL], [-FW, FL], [-FW, -FL]];
     for (let k = 0; k < 4; k++) {
       const [a, b] = [corners[k], corners[k + 1]], L = hypot(b[0] - a[0], b[1] - a[1]), nseg = Math.round(L / 3);
       for (let i = 0; i < nseg; i++) {
         const A0 = RP(a[0] + (b[0] - a[0]) * i / nseg, a[1] + (b[1] - a[1]) * i / nseg);
         const B0 = RP(a[0] + (b[0] - a[0]) * (i + 1) / nseg, a[1] + (b[1] - a[1]) * (i + 1) / nseg);
-        const gate = k === 2 && abs((A0[0] + B0[0]) / 2 - RP(0, FL)[0]) < 3.2;
+        const gate = k === 3 && abs(i - nseg / 2) < 1;
         const ga = G(...A0), gb = G(...B0);
         if (!gate) {
           const first = frontTint.length;
-          front([A0[0], ga + .1, A0[1]], [B0[0], gb + .1, B0[1]], [B0[0], gb + 2.1, B0[1]], [A0[0], ga + 2.1, A0[1]], 64, 3 / 2.5, 1, 1);
-          for (let j = first; j < frontTint.length; j += 3) { frontTint[j] *= .5; frontTint[j + 1] *= .95; frontTint[j + 2] *= .85 }
+          front([A0[0], ga + .05, A0[1]], [B0[0], gb + .05, B0[1]], [B0[0], gb + 4, B0[1]], [A0[0], ga + 4, A0[1]], 64, 3 / 2.5, 1, 1);
+          for (let j = first; j < frontTint.length; j += 3) { frontTint[j] *= .45; frontTint[j + 1] *= .9; frontTint[j + 2] *= .8 }
           localObstacle([A0[0], A0[1], B0[0], B0[1]], 'wall')
         }
-        box(A0[0], ga, A0[1], .08, 2.2, .08, 0x4d5b57)
+        box(A0[0], ga, A0[1], .1, 4.1, .1, 0x3f4a46)
       }
     }
-    localObstacle(RESV, 'wall')
+    // Goals on the two short sides: posts, crossbar and a back frame.
+    for (const end of [-1, 1]) {
+      const v = end * (RL / 2 - .3);
+      for (const u of [-3.66, 3.66]) {
+        const q = RP(u, v), g = G(...q);
+        box(q[0], g, q[1], .12, 2.44, .12, 0xf4f4f0, RA);
+        const r = RP(u, v + end * 1.8);
+        box(r[0], G(...r), r[1], .06, 1.6, .06, 0xd8d8d2, RA)
+      }
+      const c = RP(0, v);
+      box(c[0], G(...c) + 2.38, c[1], 7.44, .12, .12, 0xf4f4f0, RA);
+      if (detail) {
+        const n = RP(0, v + end * 1.1);
+        box(n[0], G(...n) + 1.6, n[1], 7.3, .04, 1.9, 0xe8e8e0, RA)
+      }
+    }
   }
   site(RC[0], RC[1], drawReservoir);
   for (const [u, v] of [[0, 40], [0, -40], [20, 0]]) { const q = RP(u, v); site(q[0], q[1], () => {}) }
@@ -565,10 +554,28 @@ const italia = (() => {
     c.save();
     c.translate(RC[0], RC[1]);
     c.rotate(RA);
-    c.fillStyle = '#a8a499';
-    c.fillRect(-RW / 2 - 7, -RL / 2 - 7, RW + 14, RL + 14);
-    c.fillStyle = '#8e8a80';
-    c.fillRect(-RW / 2 - 1.2, -RL / 2 - 1.2, RW + 2.4, RL + 2.4);
+    // Kerb and turf in mown stripes across the pitch.
+    c.fillStyle = '#9d9a90';
+    c.fillRect(-RW / 2 - 1.8, -RL / 2 - 1.8, RW + 3.6, RL + 3.6);
+    for (let i = 0; i < 12; i++) {
+      c.fillStyle = i % 2 ? '#3f8547' : '#4a9152';
+      c.fillRect(-RW / 2, -RL / 2 + i * RL / 12, RW, RL / 12 + .02)
+    }
+    // Markings: touchlines, halfway line, centre circle, penalty areas.
+    c.strokeStyle = '#f1f1ea';
+    c.lineWidth = .12;
+    const m = 1.2, w = RW - 2 * m, l = RL - 2 * m;
+    c.strokeRect(-w / 2, -l / 2, w, l);
+    c.beginPath(); c.moveTo(-w / 2, 0); c.lineTo(w / 2, 0); c.stroke();
+    c.beginPath(); c.arc(0, 0, 9.15, 0, PI * 2); c.stroke();
+    for (const end of [-1, 1]) {
+      const y = end * l / 2;
+      c.strokeRect(-20.15, end > 0 ? y - 16.5 : y, 40.3, 16.5);
+      c.strokeRect(-9.16, end > 0 ? y - 5.5 : y, 18.32, 5.5);
+      c.fillStyle = '#f1f1ea';
+      c.beginPath(); c.arc(0, y - end * 11, .2, 0, PI * 2); c.fill();
+      c.beginPath(); c.arc(0, y - end * 11, 9.15, end > 0 ? PI + .93 : .93, end > 0 ? 2 * PI - .93 : PI - .93); c.stroke()
+    }
     c.restore()
   }
 
@@ -650,6 +657,21 @@ const italia = (() => {
   const PATH = AX.map(p => p.slice());
   const lengthOf = poly => poly.slice(1).reduce((n, p, i) => n + hypot(p[0] - poly[i][0], p[1] - poly[i][1]), 0);
   const PLEN = lengthOf(PATH);
+  // Past the round plaza the mapped shore cycleway (OSM 51341351) carries on
+  // north outside the sea side of the football pitch to the promenade under
+  // the Acceso Norte bridge.
+  const NORTH = [PATH[PATH.length - 1].slice(), [-495, -1993], [-489, -2045], [-485, -2094], [-503, -2118], [-526, -2138], [-541, -2160]];
+  const nearNorth = (x, z, pad) => {
+    for (let i = 0; i < NORTH.length - 1; i++) {
+      const [a, b] = NORTH[i], [c, d] = NORTH[i + 1], u = c - a, v = d - b, l2 = u * u + v * v;
+      const t = max(0, min(1, ((x - a) * u + (z - b) * v) / l2));
+      if (hypot(x - a - u * t, z - b - v * t) < pad) return true
+    }
+    return false
+  };
+  // Other modules' trees keep off the path too.
+  const otherClear = hub.keepClear;
+  hub.keepClear = (x, z) => nearNorth(x, z, 3) || !!otherClear?.(x, z);
   function pointOn(t, off = 0) {
     for (let i = 0; i < PATH.length - 1; i++) {
       const [x, z] = PATH[i], [X, Z] = PATH[i + 1], d = hypot(X - x, Z - z);
@@ -695,7 +717,7 @@ const italia = (() => {
     return !h || h.dist > roadWidth(h.s) * .5 + pad
   };
   const free = (x, z, pad = 1.2) => inBox(x, z) && !inMir(x, z) && !inCem(x, z, 3) && roadFree(x, z) && G(x, z) > 3 && !inCapsule(x, z, RF + 2.5) &&
-    !inReservoir(x, z, 7) && !inCourt(x, z, 6) && !inStand(x, z) && !inLot(x, z) && lotRoom(x, z, 2) && !solidAt(x, z, pad);
+    !inReservoir(x, z, 7) && !nearNorth(x, z, 3.5) && !inCourt(x, z, 6) && !inStand(x, z) && !inLot(x, z) && lotRoom(x, z, 2) && !solidAt(x, z, pad);
   const inStand = (x, z) => { const [u, v] = ST(x, z); return abs(u) < 36 && v > RF && v < RF + 18 };
 
   function lamp(x, z, a, dir) {
@@ -832,6 +854,17 @@ const italia = (() => {
       c.fillStyle = color;
       c.beginPath(); c.arc(E[0], E[1], r, 0, PI * 2); c.fill()
     }
+    // The path on to the bridge, the same concrete with the cycle strip.
+    for (const [w, color] of [[3.9, '#8e8b82'], [3.4, '#b9b6ac'], [3, '#c9c6bc']]) {
+      c.lineWidth = w;
+      c.strokeStyle = color;
+      trace(c, NORTH);
+      c.stroke()
+    }
+    c.lineWidth = 1.3;
+    c.strokeStyle = '#c39a8d';
+    trace(c, NORTH.slice(1));
+    c.stroke();
     // Cycle strip, 1.5 m, with a white line on each side.
     c.lineCap = 'butt';
     c.lineWidth = 1.5;
@@ -883,7 +916,7 @@ const italia = (() => {
         if (e < 3.2 || e > 21.5 || !inBox(mx, mz) || inMir(mx, mz) || inCem(mx, mz, 3)) continue;
         const h = nearest(mx, mz);
         if (h && h.dist < roadWidth(h.s) * .5 + 2.4) continue;
-        if (inCapsule(mx, mz, RF + .6) || inReservoir(mx, mz, 8) || inLot(mx, mz) || inCourt(mx, mz, 2.6)) continue;
+        if (inCapsule(mx, mz, RF + .6) || inReservoir(mx, mz, 8) || nearNorth(mx, mz, 3) || inLot(mx, mz) || inCourt(mx, mz, 2.6)) continue;
         if (!lotRoom(mx, mz, 4.2)) continue;
         const [u, v] = ST(mx, mz);
         if (abs(u) < 34 && v > RF - 1 && v < RF + 16) continue;

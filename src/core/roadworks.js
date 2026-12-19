@@ -86,6 +86,7 @@ function makePassage([ids,name,bridge,half,lanes,start,end,xy]) {
       // The parapet stands 1.1 m above the raised ramp (a cutting's is 1.1 m
       // above the street), so a car in the air flies over it.
       const wall=localObstacle([a.x+a.u*r,a.z+a.v*r,b.x+b.u*r,b.z+b.v*r],'parapet');
+      (track.walls ||= []).push(wall);
       if (bridge) wall.top=max(a.y,b.y)+1.1;
       else wall.height=1.1
     }

@@ -136,6 +136,9 @@ function tunnelWalls(section,detail,j) {
 }
 function bridgeDeck(section,detail,j) {
   const {a,b,track,span}=section,w=track.half;
+  // An approach marked at grade is an ordinary road on the ground: no deck
+  // edge, no embankment wall and no parapets.
+  if (!span && a.grade && b.grade) return;
   roadBand(a,b,-w,-.72,w,-.72,0x737d80);
   for (const side of [-1,1]) {
     const r=w*side;
