@@ -14,13 +14,16 @@ import { trafficCars, knock, loosen } from './traffic.js';
 const SMOKE_AT = .45, FIRE_AT = .2, FUSE = 4.5, BURN = 22;
 const damaged = new Set(), pending = [];
 
-const half = c => (streetKinds[c.kind]?.length ?? 4.4) / 2;
-const tall = c => 1.5 * (streetKinds[c.kind]?.tall ?? 1);
+// Police units (play/police.js) carry their own box: hw, hl and h.
+const half = c => c.hl ?? (streetKinds[c.kind]?.length ?? 4.4) / 2;
+const tall = c => c.h ?? 1.5 * (streetKinds[c.kind]?.tall ?? 1);
 const baseY = c => c.matrix.elements[13];
-const fullHp = c => (streetKinds[c.kind]?.tall ?? 1) > 1.2 ? 140 : 100;
-// The police cars chasing the player (play/action.js) can be shot up too.
-const patrols = () => hub.action?.patrols || [];
+const fullHp = c => c.T?.hp ?? ((streetKinds[c.kind]?.tall ?? 1) > 1.2 ? 140 : 100);
+// The police units chasing the player can be shot up too.
+const patrols = () => hub.police?.units || [];
 const isPatrol = c => patrols().includes(c);
+// Crimes count only for what the player blows up, not the police's shells.
+const blame = kind => { if (hub.police?.blame !== false) hub.police?.crime(kind) };
 
 // Street cars within r of (x, z): the parked ones around the player that
 // have a street model, and the moving or loose ones.
@@ -36,7 +39,7 @@ function inside(c, x, y, z, pad = 0) {
   const by = baseY(c);
   if (y < by - pad || y > by + tall(c) + pad) return false;
   const dx = x - c.x, dz = z - c.z;
-  return Math.abs(dx * cos(c.a) + dz * sin(c.a)) < .95 + pad && Math.abs(dx * sin(c.a) - dz * cos(c.a)) < half(c) + pad
+  return Math.abs(dx * cos(c.a) + dz * sin(c.a)) < (c.hw ?? .95) + pad && Math.abs(dx * sin(c.a) - dz * cos(c.a)) < half(c) + pad
 }
 function carAt(list, x, y, z, pad) {
   for (const c of list) if (!c.dead && inside(c, x, y, z, pad)) return c;
@@ -62,10 +65,14 @@ function destroyCar(c) {
   // A parked car leaves its spot and becomes a loose body first.
   let o = c;
   if (isPatrol(c)) {
-    hub.action.removePatrol(c);
     damaged.delete(c);
+    // A patrol car leaves a wreck; the rest burn where they are (police.js).
+    if (!hub.police.destroyed(c)?.wreck) { hub.explode?.(c.x, baseY(c) + .8, c.z, 7, null, 90); return }
     o = loosen(7, streetKinds[7].livery?.getHex() ?? 0xffffff, c.x, c.z, c.a)
-  } else if (!trafficCars.includes(c)) o = hub.unpark(c);
+  } else {
+    if (!trafficCars.includes(c)) o = hub.unpark(c);
+    blame('car')
+  }
   o.dead = true; o.hp = 0; o.fuse = null; o.loose = true; o.knocked = 1e9;
   o.burn = BURN;
   // Negative paint marks the instance as burnt in the street car shader.
@@ -80,7 +87,8 @@ function destroyCar(c) {
 // they are and are shoved away; direct (the car the rocket or bomb hit) is
 // destroyed outright.
 function blastCars(x, y, z, R, direct, power) {
-  if (direct) destroyCar(direct);
+  // Armoured units (tanks, helicopters, saucers) take a heavy hit instead.
+  if (direct) direct.armour ? damageCar(direct, 350) : destroyCar(direct);
   const reach = R + 2.5;
   for (const c of carsNear(x, z, reach + 3)) {
     if (c === direct) continue;

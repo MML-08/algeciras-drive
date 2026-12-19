@@ -162,6 +162,20 @@ function spawn(n, P) {
   return false
 }
 
+// A driver dragged out of their car (scene/parking.js): a pedestrian at
+// (x, z) who runs away from the player.
+hub.ejectDriver = (x, z) => {
+  if (!body) return;
+  const P = hub.walker || {x: hub.x, z: hub.z};
+  let i = npcs.findIndex((n, k) => k < body.count && !n.live);
+  if (i < 0) i = npcs.slice(0, body.count).reduce((b, n, k) => hypot(n.x - P.x, n.z - P.z) > hypot(npcs[b].x - P.x, npcs[b].z - P.z) ? k : b, 0);
+  const n = npcs[i];
+  if (!n) return;
+  Object.assign(n, {x, z, y: floorAt(x, z, deckHeight(x, z, null)), h: atan2(x - P.x, z - P.z), th: atan2(x - P.x, z - P.z), st: 2, t: 0, sp: 3.6,
+    fall: 0, air: 0, vy: 0, flip: 0, vflip: 0, vx: 0, vz: 0, live: true, zone: -1});
+  paint(i);
+  cry()
+};
 function paint(i) {
   const sh = shirts[(Math.random() * shirts.length) | 0], tr = trousers[(Math.random() * trousers.length) | 0];
   body.setColorAt(i, col.set(sh)); legL.setColorAt(i, col.set(tr)); legR.setColorAt(i, col);
@@ -182,7 +196,7 @@ function knock(n, vx, vz, vy = 0) {
   const first = n.st !== 1;
   n.st = 1; n.t = 0; n.vx = vx; n.vz = vz;
   if (vy > 0) { n.vy = Math.max(n.vy || 0, vy); n.vflip = (2 + vy * .9) * (Math.random() < .8 ? 1 : -1) }
-  if (first) { if (!vy) thud(); cry() }
+  if (first) { if (!vy) thud(); cry(); if (hub.police?.blame !== false) hub.police?.crime('kill') }
 }
 const turn = (a, b, m) => a + Math.max(-m, Math.min(m, atan2(sin(b - a), cos(b - a))));
 
@@ -317,6 +331,8 @@ function hudUpdate(dt, on) {
     document.body.appendChild(hud)
   }
   hud.hidden = !on;
+  const name = gun().name;
+  if (hud.textContent !== name) hud.textContent = name;
   if (hudT > 0) {
     hudT -= dt;
     const hi = hudT > 0;
@@ -328,7 +344,19 @@ function hudUpdate(dt, on) {
 // (drive-by). In the car the fists mean the gun is put away, as in GTA.
 const carGun = {x: 0, y: 0, z: 0, track: null, pitch: 0, aimK: 0, car: true};
 const canArm = () => !hub.flat && !hub.flight && !!(hub.walker || hub.car);
-const carArmed = () => !hub.walker && canArm() && !WEAPONS[weapon].melee;
+// In a police or army vehicle the trigger fires the vehicle's own weapon,
+// whatever is in the weapon wheel.
+const VEHICLE_GUNS = {
+  swat: {...WEAPONS[4], name: 'Ametralladora', cool: .09},
+  jeep: {...WEAPONS[4], name: 'Ametralladora pesada', dmg: 20, cool: .12, push: 5},
+  heli: {...WEAPONS[4], name: 'Ametralladora', dmg: 16, cool: .08, range: 150},
+  gunship: {name: 'Cohetes', cool: .45, rocket: true, R: 8},
+  tank: {name: 'Cañón', cool: 1.4, rocket: true, R: 11, power: 500},
+  ufo: {name: 'Rayo alienígena', cool: 0, beam: true, R: 3.2}
+};
+const vehicleGun = () => !hub.walker && VEHICLE_GUNS[hub.vehicleType];
+const gun = () => vehicleGun() || WEAPONS[weapon];
+const carArmed = () => !hub.walker && canArm() && !gun().melee;
 function shooter() {
   if (hub.walker) return hub.walker;
   if (!canArm()) return null;
@@ -336,36 +364,15 @@ function shooter() {
   carGun.y = hub.car.position.y;
   return carGun
 }
-// From the car the shot leaves the window at the camera's heading, held level,
-// and locks onto the nearest standing pedestrian close to that line.
+// From the car the shot goes where the camera looks (no aim assist): a ray
+// from the camera, a little above its axis since the chase camera looks
+// down at the car. Look up (mouse) to hit helicopters.
 const aimFrom = new THREE.Vector3(), aimDir = new THREE.Vector3();
-let carTarget = null;
 function carAim() {
-  const cam = hub.camera, w = WEAPONS[weapon];
+  const cam = hub.camera;
   cam.getWorldDirection(aimDir);
-  aimDir.y += .17; aimDir.normalize();
-  aimFrom.set(hub.x, hub.car.position.y + 1.25, hub.z);
-  carTarget = null;
-  if (w.melee) return;
-  const range = w.range || 80, yaw = atan2(aimDir.x, aimDir.z);
-  let best = .2;
-  for (const n of npcs) {
-    if (!n.live || n.st === 1) continue;
-    const dx = n.x - aimFrom.x, dz = n.z - aimFrom.z, d = hypot(dx, dz);
-    if (d < 2 || d > range) continue;
-    const off = Math.abs(atan2(Math.sin(atan2(dx, dz) - yaw), Math.cos(atan2(dx, dz) - yaw)));
-    if (off < best && clearShot(n, d)) { best = off; carTarget = n }
-  }
-  if (carTarget) aimDir.set(carTarget.x - aimFrom.x, carTarget.y + 1.25 - aimFrom.y, carTarget.z - aimFrom.z).normalize()
-}
-// Nothing solid between the window and the pedestrian's chest.
-function clearShot(n, d) {
-  const ux = (n.x - aimFrom.x) / d, uz = (n.z - aimFrom.z) / d, uy = (n.y + 1.25 - aimFrom.y) / d, tr = hub.carPassage || null;
-  for (let t = 1.5; t < d - .4; t += .8) {
-    const x = aimFrom.x + ux * t, y = aimFrom.y + uy * t, z = aimFrom.z + uz * t;
-    if (y <= deckHeight(x, z, tr) || insideBuilding(x, z, y)) return false
-  }
-  return true
+  aimDir.y += .12; aimDir.normalize();
+  aimFrom.copy(cam.position)
 }
 const crossAt = new THREE.Vector3();
 let carMuzzle = null;
@@ -384,14 +391,14 @@ function aimCross(cross, w) {
   if (w && !hub.flat) { cross.hidden = false; cross.style.left = cross.style.top = ''; cross.classList.remove('locked'); return }
   if (!armed) { cross.hidden = true; return }
   carAim();
-  carMuzzle = hub.aimWindowArm(aimDir, weapon);
+  carMuzzle = vehicleGun() ? hub.aimWindowArm(null) : hub.aimWindowArm(aimDir, weapon);
   // Which window the arm is out of: the camera moves over that shoulder.
   hub.driveBy = aimDir.x * cos(hub.angle) + aimDir.z * sin(hub.angle) > .2 ? 1 : -1;
-  crossAt.copy(aimFrom).addScaledVector(aimDir, carTarget ? hypot(carTarget.x - aimFrom.x, carTarget.z - aimFrom.z) : 30).project(hub.camera);
+  crossAt.copy(aimFrom).addScaledVector(aimDir, 30).project(hub.camera);
   cross.hidden = crossAt.z > 1;
   cross.style.left = ((crossAt.x + 1) / 2 * innerWidth) + 'px';
   cross.style.top = ((1 - crossAt.y) / 2 * innerHeight) + 'px';
-  cross.classList.toggle('locked', !!carTarget)
+  cross.classList.remove('locked')
 }
 function selectWeapon(i) {
   if (!canArm()) return;
@@ -501,7 +508,8 @@ function fx(dt) {
   if (hub.throwT > 0) hub.throwT -= dt;
   if (hub.wheel && !canArm()) closeWheel(false);
   zoomStep(dt, p);
-  if (held && WEAPONS[weapon].auto && cool <= 0 && canArm() && !hub.flat) fire();
+  if (held && gun().auto && cool <= 0 && canArm() && !hub.flat) fire();
+  const beaming = ufoBeam(dt, held && !!gun().beam && canArm() && !hub.flat);
   if (shake > 0) {
     shake -= dt;
     if (p) p.pitch += (Math.random() - .5) * .05 * Math.min(1, shake * 3)
@@ -520,7 +528,7 @@ function fx(dt) {
   for (const g of nades) if (g.live) stepNade(g, dt);
   for (const b of blasts) if (b.live) stepBlast(b, dt);
   stepSticky(dt);
-  return updateWrecks(dt)
+  return updateWrecks(dt) || beaming
 }
 function setupFx() {
   flash = new THREE.Mesh(new THREE.IcosahedronGeometry(.09, 0), new THREE.MeshBasicMaterial({color: 0xffd36a, fog: false}));
@@ -536,6 +544,43 @@ function setupFx() {
 
 // March a ray from the camera; stops at ground, building, a street car
 // (car) or a standing NPC.
+// The player's UFO beam: a steady green column from the saucer to where the
+// camera points, burning whatever it touches with small blasts.
+let beamMesh = null, beamT = 0, beamOn = false;
+const beamEnd = new THREE.Vector3(), beamStart = new THREE.Vector3();
+function ufoBeam(dt, on) {
+  if (!on) {
+    if (beamMesh) beamMesh.visible = false;
+    beamOn = false;
+    return false
+  }
+  if (!beamMesh) {
+    beamMesh = new THREE.Group();
+    for (const [r0, r1, color, opacity] of [[.35, 1.1, 0x7dff6a, .45], [.12, .4, 0xe8ffe0, .9]])
+      beamMesh.add(new THREE.Mesh(new THREE.CylinderGeometry(r0, r1, 1, 12, 1, true).translate(0, -.5, 0).rotateX(-PI / 2),
+        new THREE.MeshBasicMaterial({color, transparent: true, opacity, depthWrite: false, fog: false, side: THREE.DoubleSide, blending: THREE.AdditiveBlending})));
+    beamMesh.frustumCulled = false;
+    beamMesh.traverse(o => o.frustumCulled = false);
+    scene.add(beamMesh)
+  }
+  const p = shooter();
+  if (!p) return false;
+  if (!beamOn) { beamOn = true; beamT = 0; hub.action?.reportShot(); launch() }
+  carAim();
+  const {t, car} = march(p, aimFrom, aimDir, 160, false);
+  beamEnd.copy(aimFrom).addScaledVector(aimDir, t);
+  muzzlePos(beamStart, hub.camera);
+  beamStart.y = hub.car.position.y + .4;
+  const len = beamStart.distanceTo(beamEnd);
+  beamMesh.position.copy(beamStart);
+  beamMesh.lookAt(beamEnd);
+  beamMesh.scale.set(1 + Math.random() * .15, 1 + Math.random() * .15, len);
+  beamMesh.visible = true;
+  if (car) damageCar(car, 320 * dt);
+  beamT -= dt;
+  if (beamT <= 0) { beamT = .12; explode(beamEnd.x, beamEnd.y + .3, beamEnd.z, VEHICLE_GUNS.ufo.R) }
+  return true
+}
 function march(p, c, d, maxT, npcsToo) {
   let t = hypot(c.x - p.x, c.z - p.z) + .5, victim = null, car = null;
   const mx = c.x + d.x * maxT / 2, mz = c.z + d.z * maxT / 2, cars = carsNear(mx, mz, maxT / 2 + 4);
@@ -551,6 +596,8 @@ function march(p, c, d, maxT, npcsToo) {
   return {t, victim, car}
 }
 function muzzlePos(m, cam) {
+  // A vehicle's gun: on its roof, towards the front.
+  if (vehicleGun()) return m.set(hub.x + sin(hub.angle) * 1.5, hub.car.position.y + 2.3, hub.z - cos(hub.angle) * 1.5);
   if (!hub.walker) {
     if (carMuzzle) { hub.car.updateMatrixWorld(true); return carMuzzle.getWorldPosition(m) }
     return m.copy(aimFrom)
@@ -564,7 +611,7 @@ function muzzlePos(m, cam) {
 function fire() {
   const p = shooter();
   if (!p || hub.flat || hub.wheel || cool > 0) return;
-  const w = WEAPONS[weapon];
+  const w = gun();
   // Fists in the car: the gun is away and the trigger does nothing.
   if (p.car && w.melee) return;
   cool = w.cool;
@@ -576,7 +623,9 @@ function fire() {
   if (w.melee) return punchNpc(p, d);
     hub.action?.reportShot();
   p.aim = 2.5;
-  if (w.rocket) return rocket(p, c, d, cam);
+  if (w.rocket) return rocket(p, c, d, cam, w);
+  // The UFO's beam runs for as long as the trigger is held (ufoBeam).
+  if (w.beam) return;
   if (w.grenade) return grenade(p, c, d, cam);
   if (w.sticky) return stickyThrow(d, cam);
   const spread = w.spread * (1 - .5 * (p.aimK || 0)), m = muzzlePos(new THREE.Vector3(), cam), dir = new THREE.Vector3();
@@ -741,7 +790,7 @@ function detonate() {
 }
 
 // ---- RPG ----
-function rocket(p, c, d, cam) {
+function rocket(p, c, d, cam, w = WEAPONS[weapon]) {
   if (!rocketGeo) {
     rocketGeo = [new THREE.CylinderGeometry(.06, .06, .7, 6).rotateX(PI / 2), new THREE.ConeGeometry(.06, .2, 6).rotateX(PI / 2).translate(0, 0, .45),
       new THREE.IcosahedronGeometry(.13, 0).translate(0, 0, -.42)];
@@ -762,7 +811,7 @@ function rocket(p, c, d, cam) {
   if (r.dir.lengthSq() < 1) r.dir.copy(d);
   r.dir.normalize();
   r.g.lookAt(m.x + r.dir.x, m.y + r.dir.y, m.z + r.dir.z);
-  r.g.visible = r.live = true; r.dist = 0;
+  r.g.visible = r.live = true; r.dist = 0; r.R = w.R || 8; r.power = w.power;
   p.pitch += .03; shake = Math.max(shake, .12);
   launch()
 }
@@ -778,7 +827,7 @@ function stepRocket(r, dt) {
     if (!bang) for (const n of npcs) if (n.live && n.st !== 1 && Math.abs(n.x - x) < .6 && Math.abs(n.z - z) < .6 && y > n.y - .2 && y < n.y + 1.9) { bang = true; break }
     // A rocket that hits a car blows it up outright.
     const car = !bang && cars.length ? carAt(cars, x, y, z, .15) : null;
-    if (bang || car) { r.live = r.g.visible = false; explode(x, y, z, 8, car); return }
+    if (bang || car) { r.live = r.g.visible = false; explode(x, y, z, r.R, car, r.power); return }
   }
   r.g.children[2].scale.setScalar(.8 + Math.random() * .6)
 }
@@ -809,7 +858,8 @@ function explode(x, y, z, R = 8, direct = null, power = R * 30) {
       knock(n, ux * k, uz * k)
     } else if (dd < R * 3.75 && n.st === 0) { n.st = 2; n.t = 0; n.sp = 3.6; n.th = atan2(dx, dz) }
   }
-  blastCars(x, y, z, R, direct, power)
+  blastCars(x, y, z, R, direct, power);
+  hub.police?.blastPlayer(x, y, z, R * .9)
 }
 hub.explode = explode;
 function stepBlast(b, dt) {

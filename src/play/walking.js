@@ -52,7 +52,7 @@ function toggleVehicle(recall=false) {
     const street=recall ? null : hub.nearStreetCar?.(walker.x,walker.z,2.6);
     const own=hypot(walker.x-hub.x,walker.z-hub.z);
     const ownBox=hypot(max(0,abs((walker.x-hub.x)*cos(hub.angle)+(walker.z-hub.z)*sin(hub.angle))-1),max(0,abs((walker.z-hub.z)*cos(hub.angle)-(walker.x-hub.x)*sin(hub.angle))-2.23));
-    if (street && (own>boardingRange || street.d<ownBox)) hub.boardStreetCar(street.car);
+    if (street && (own>boardingRange || street.d<ownBox)) hub.board(street);
     else if (!recall && !accessibleFromCar(walker.x,walker.z)) {
       hub.teleportNotice('Walk up to the car or press R to return');
       return

@@ -14,7 +14,7 @@ import { motorSheet } from './motorworks.js';
 import { streetKinds, pickKind, loadStreetCars, makeSkin, exhaustOffset } from './streetcars.js';
 import { trafficCars, loosen } from './traffic.js';
 import { solidBox } from '../core/roam.js';
-register({ get nearStreetCar() { return nearStreetCar }, get boardStreetCar() { return boardStreetCar } });
+register({ get nearStreetCar() { return nearStreetCar }, get boardStreetCar() { return boardStreetCar }, get board() { return board } });
 register({ get parkedFinish() { return parkedFinish }, get parkedModel() { return parkedModel }, set parkedModel(v) { parkedModel = v }, get fleetModels() { return fleetModels }, get fleetGroups() { return fleetGroups }, get localCars() { return localCars }, get fleetBatches() { return fleetBatches }, get fleetDraws() { return fleetDraws }, get collectCars() { return collectCars }, set collectCars(v) { collectCars = v }, get nearbyCars() { return nearbyCars }, set nearbyCars(v) { nearbyCars = v }, get viewFrustum() { return viewFrustum }, get viewProjection() { return viewProjection } });
 
 // A single material renders every parked car. Positive part numbers select
@@ -445,23 +445,81 @@ function unpark(c) {
 hub.parkedNear=()=>localCars.filter(hasStreetCar);
 hub.unpark=unpark;
 
-// Nearest street car to a walking player, by distance to its footprint.
+// Nearest vehicle to a walking player, by distance to its footprint: a
+// parked street car, a car in traffic (its driver is thrown out) or a
+// police or army unit on the ground (src says which).
 function nearStreetCar(px,pz,range) {
   let best=null;
-  for (const c of localCars) {
-    if (!hasStreetCar(c)) continue;
+  const consider=(c,src,hw,hl)=>{
     const dx=px-c.x, dz=pz-c.z, u=dx*cos(c.a)+dz*sin(c.a), v=dz*cos(c.a)-dx*sin(c.a);
-    const d=Math.hypot(max(0,abs(u)-.95),max(0,abs(v)-streetKinds[c.kind].length/2));
-    if (d<range && (!best || d<best.d)) best={car:c,d}
-  }
+    const d=Math.hypot(max(0,abs(u)-hw),max(0,abs(v)-hl));
+    if (d<range && (!best || d<best.d)) best={car:c,d,src}
+  };
+  for (const c of localCars) if (hasStreetCar(c)) consider(c,'parked',.95,streetKinds[c.kind].length/2);
+  for (const c of trafficCars) if (!c.dead && streetKinds[c.kind]?.skin && abs(c.roll||0)<.3 && c.y<.3) consider(c,'traffic',.95,streetKinds[c.kind].length/2);
+  for (const u of hub.police?.units || []) if (!u.dying && u.y-elevation(u.x,u.z)<3) consider(u,'unit',u.hw,u.hl);
   return best
+}
+
+// What the player was driving, left where it stands when they take another
+// vehicle: a police or army type as an empty unit, a street car as a body.
+function leaveBehind(prev) {
+  if (prev.type) hub.police?.park(prev.type,prev.x,prev.z,prev.a);
+  else loosen(prev.kind,prev.paint,prev.x,prev.z,prev.a)
+}
+const current=()=>({x:hub.x,z:hub.z,a:hub.angle,paint:hub.carPaint.value.getHex(),kind:hub.carKind ?? 1,type:hub.vehicleType || null});
+// Wear a police or army model (no wheels to spin).
+function wearModel(type) {
+  if (hub.carSkin) hub.car.remove(hub.carSkin);
+  hub.hover=null;
+  const obj=hub.police.vehicleModel(type);
+  obj.userData.wheels=[]; obj.userData.paint=new T.Color();
+  hub.carSkin=obj; hub.car.add(obj); hub.car.scale.set(1,1,1);
+  for (const jet of [hub.exhaustFlames,hub.turboJet]) jet.position.set(0,0,0);
+  hub.exhaustFlames.scale.x=1
+}
+function board(found) {
+  const c=found.car;
+  if (found.src==='parked') return boardStreetCar(c);
+  const prev=current();
+  hub.x=c.x; hub.z=c.z; hub.angle=c.a;
+  if (found.src==='traffic') {
+    const i=trafficCars.indexOf(c);
+    if (i>=0) trafficCars.splice(i,1);
+    const kind=streetKinds[c.kind], paint=c.color.getHex();
+    hub.vehicleType=null; hub.carKind=c.kind;
+    hub.carPaint.value.set(paint);
+    wearSkin(kind,paint);
+    // Someone at the wheel gets dragged out and runs off.
+    if (!c.loose) {
+      hub.ejectDriver?.(c.x+cos(c.a)*1.8,c.z+sin(c.a)*1.8);
+      hub.police?.crime('jack')
+    }
+  } else {
+    hub.police.takeUnit(c);
+    if (c.type==='patrol') {
+      const kind=streetKinds[7];
+      hub.vehicleType=null; hub.carKind=7;
+      hub.carPaint.value.set(kind.livery || 0xffffff);
+      wearSkin(kind,kind.livery || 0xffffff)
+    } else {
+      hub.vehicleType=c.type; hub.carKind=8;
+      wearModel(c.type);
+      if (hub.police.TYPES[c.type].air) {
+        hub.hover=c.type==='ufo' ? {top:70,climb:35,snap:true} : {top:45,climb:10};
+        hub.teleportNotice('E sube · Q baja · W avanza')
+      }
+    }
+  }
+  leaveBehind(prev);
+  for (const b of streetDraws) b.userData.cars.length=0
 }
 
 // Swap places: the player's detailed car takes the street car's spot and
 // paint, and the street car becomes the previous car, left where it was.
 function boardStreetCar(c) {
   const kind=streetKinds[c.kind];
-  const prev={x:hub.x,z:hub.z,a:hub.angle,paint:hub.carPaint.value.getHex(),kind:hub.carKind ?? 1};
+  const prev=current();
   // The car left behind is the player's previous one, undamaged.
   hub.carMoved?.(c,null);
   c.hp=c.fuse=undefined;
@@ -473,6 +531,15 @@ function boardStreetCar(c) {
   hub.carPaint.value.set(kind.fixed && kind.livery ? kind.livery : c.paint);
   hub.carKind=c.kind;
   wearSkin(kind,kind.fixed && kind.livery ? kind.livery : c.paint);
+  hub.vehicleType=null;
+  // Out of a police or army vehicle the parked spot is not refilled.
+  if (prev.type) {
+    const i=localCars.indexOf(c);
+    if (i>=0) localCars.splice(i,1);
+    leaveBehind(prev);
+    for (const b of fleetDraws.concat(streetDraws)) b.userData.cars.length=0;
+    return
+  }
   c.x=prev.x; c.z=prev.z; c.a=prev.a; c.paint=prev.paint; c.kind=prev.kind;
   const left=streetKinds[c.kind];
   if (left?.fixed && left.base) c.paint=left.base.getHex();
@@ -484,6 +551,7 @@ function boardStreetCar(c) {
 // Drive the model you got into: its skin replaces the detailed car's body,
 // which only stays for a type without one (scaled to roughly its size).
 function wearSkin(kind,paint) {
+  hub.vehicleType=null; hub.hover=null;
   if (hub.carSkin) hub.car.remove(hub.carSkin);
   hub.carSkin=kind.skin ? makeSkin(kind) : null;
   if (hub.carSkin) {
