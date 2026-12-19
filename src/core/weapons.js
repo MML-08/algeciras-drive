@@ -1,12 +1,13 @@
 // One table for every weapon: hub.weapon indexes into it. The pose picks
-// the hand layout in driver.js, snd the effect in sfx.js.
+// the hand layout in driver.js, snd the effect in sfx.js. dmg is the car
+// damage per bullet or punch (a street car has 100 hp, a van 140).
 export const WEAPONS = [
-  {name: 'Puños', cool: .45, melee: true, pose: 'fist', snd: 'punch'},
-  {name: 'Pistola', cool: .2, spread: .006, pellets: 1, range: 120, pose: 'pistol', snd: 'pistol', kick: .012, push: 2},
-  {name: 'Subfusil', cool: .065, auto: true, spread: .07, pellets: 1, range: 45, pose: 'smg', snd: 'smg', kick: .006, push: 2},
-  {name: 'Escopeta', cool: 1, spread: .1, pellets: 8, range: 30, pose: 'long', snd: 'shotgun', kick: .05, push: 7},
-  {name: 'Fusil', cool: .1, auto: true, spread: .03, pellets: 1, range: 120, pose: 'long', snd: 'rifle', kick: .012, push: 3},
-  {name: 'Francotirador', cool: 1.5, spread: 0, pellets: 1, range: 250, pose: 'long', snd: 'sniper', kick: .05, push: 5, zoom: 20},
+  {name: 'Puños', dmg: 4, cool: .45, melee: true, pose: 'fist', snd: 'punch'},
+  {name: 'Pistola', dmg: 14, cool: .2, spread: .006, pellets: 1, range: 120, pose: 'pistol', snd: 'pistol', kick: .012, push: 2},
+  {name: 'Subfusil', dmg: 7, cool: .065, auto: true, spread: .07, pellets: 1, range: 45, pose: 'smg', snd: 'smg', kick: .006, push: 2},
+  {name: 'Escopeta', dmg: 9, cool: 1, spread: .1, pellets: 8, range: 30, pose: 'long', snd: 'shotgun', kick: .05, push: 7},
+  {name: 'Fusil', dmg: 12, cool: .1, auto: true, spread: .03, pellets: 1, range: 120, pose: 'long', snd: 'rifle', kick: .012, push: 3},
+  {name: 'Francotirador', dmg: 75, cool: 1.5, spread: 0, pellets: 1, range: 250, pose: 'long', snd: 'sniper', kick: .05, push: 5, zoom: 20},
   {name: 'RPG', cool: 1.2, rocket: true, pose: 'rpg', snd: 'launch'},
   {name: 'Granadas', cool: 1, grenade: true, pose: 'throw', snd: 'whoosh'},
   {name: 'Bombas lapa', cool: .6, sticky: true, pose: 'throw', snd: 'whoosh'}

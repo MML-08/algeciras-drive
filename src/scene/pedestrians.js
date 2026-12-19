@@ -8,6 +8,7 @@ import { lite, low } from '../core/graphics.js';
 import { scene } from './world.js';
 import { pistol, rifle, launch, boom, switchClick, aimClick, impact, cry, thud, crash, step, punch, whoosh, beep, detClick, smg, shotgun, sniper } from './sfx.js';
 import { WEAPONS } from '../core/weapons.js';
+import { carsNear, carAt, damageCar, blastCars, updateWrecks } from './wrecks.js';
 const SFX = {pistol, rifle, launch, punch, whoosh, smg, shotgun, sniper};
 import { lightGLSL, sunUniforms } from './daylight.js';
 import { transport } from '../data/transport.js';
@@ -214,7 +215,7 @@ function updatePeds(dt) {
   hudUpdate(dt, !hub.flat && (!!w || carArmed()));
   if (want && !body) init();
   if (!body) return false;
-  fx(dt);
+  const burning = fx(dt);
   if (!want) { body.count = legL.count = legR.count = 0; return false }
   const P = w || {x: hub.x, z: hub.z};
   frame++;
@@ -298,7 +299,7 @@ function updatePeds(dt) {
   }
   body.count = legL.count = legR.count = A;
   body.instanceMatrix.needsUpdate = legL.instanceMatrix.needsUpdate = legR.instanceMatrix.needsUpdate = true;
-  return !!w
+  return !!w || burning
 }
 
 // ---- weapons: hub.weapon indexes WEAPONS (core/weapons.js) ----
@@ -518,7 +519,8 @@ function fx(dt) {
   for (const r of rockets) if (r.live) stepRocket(r, dt);
   for (const g of nades) if (g.live) stepNade(g, dt);
   for (const b of blasts) if (b.live) stepBlast(b, dt);
-  stepSticky(dt)
+  stepSticky(dt);
+  return updateWrecks(dt)
 }
 function setupFx() {
   flash = new THREE.Mesh(new THREE.IcosahedronGeometry(.09, 0), new THREE.MeshBasicMaterial({color: 0xffd36a, fog: false}));
@@ -532,18 +534,21 @@ function setupFx() {
   for (const o of [flash, puff]) { o.visible = false; o.frustumCulled = false; scene.add(o) }
 }
 
-// March a ray from the camera; stops at ground, building or a standing NPC.
+// March a ray from the camera; stops at ground, building, a street car
+// (car) or a standing NPC.
 function march(p, c, d, maxT, npcsToo) {
-  let t = hypot(c.x - p.x, c.z - p.z) + .5, victim = null;
+  let t = hypot(c.x - p.x, c.z - p.z) + .5, victim = null, car = null;
+  const mx = c.x + d.x * maxT / 2, mz = c.z + d.z * maxT / 2, cars = carsNear(mx, mz, maxT / 2 + 4);
   for (; t < maxT; t += .6) {
     const x = c.x + d.x * t, y = c.y + d.y * t, z = c.z + d.z * t;
     if (y <= deckHeight(x, z, p.track) || insideBuilding(x, z, y)) break;
+    if (cars.length && (car = carAt(cars, x, y, z))) break;
     if (npcsToo) {
       for (const n of npcs) if (n.live && n.st !== 1 && Math.abs(n.x - x) < .45 && Math.abs(n.z - z) < .45 && y > n.y && y < n.y + 1.8) { victim = n; break }
       if (victim) break
     }
   }
-  return {t, victim}
+  return {t, victim, car}
 }
 function muzzlePos(m, cam) {
   if (!hub.walker) {
@@ -575,10 +580,11 @@ function fire() {
   if (w.grenade) return grenade(p, c, d, cam);
   if (w.sticky) return stickyThrow(d, cam);
   const spread = w.spread * (1 - .5 * (p.aimK || 0)), m = muzzlePos(new THREE.Vector3(), cam), dir = new THREE.Vector3();
-  let hit, last, victims = new Set();
+  let hit, last, victims = new Set(), carHits = 0;
   for (let i = 0; i < w.pellets; i++) {
     dir.set(d.x + (Math.random() - .5) * spread, d.y + (Math.random() - .5) * spread, d.z + (Math.random() - .5) * spread).normalize();
-    const {t, victim} = march(p, c, dir, w.range + 6, true);
+    const {t, victim, car} = march(p, c, dir, w.range + 6, true);
+    if (car) { damageCar(car, w.dmg); carHits++ }
     hit = last = new THREE.Vector3(c.x + dir.x * t, c.y + dir.y * t, c.z + dir.z * t);
     const tr = tracers[i], pos = tr.geometry.attributes.position;
     pos.setXYZ(0, m.x, m.y, m.z); pos.setXYZ(1, hit.x, hit.y, hit.z); pos.needsUpdate = true; tr.visible = true;
@@ -594,6 +600,7 @@ function fire() {
     topple(v, p); knock(v, x / l * k, z / l * k)
   }
   victims.size ? cry() : impact();
+  if (carHits) thud();
   SFX[w.snd]()
 }
 // Puños: hit whoever is within 1.5 m in front.
@@ -604,8 +611,11 @@ function punchNpc(p, d) {
   for (const n of npcs) {
     if (!n.live || n.st === 1) continue;
     const dx = n.x - p.x, dz = n.z - p.z, dd = hypot(dx, dz);
-    if (dd < 1.5 && (dd < .5 || (dx * fx + dz * fz) / dd > .5)) { topple(n, p); knock(n, fx * 6, fz * 6); break }
+    if (dd < 1.5 && (dd < .5 || (dx * fx + dz * fz) / dd > .5)) { topple(n, p); knock(n, fx * 6, fz * 6); return }
   }
+  // Or the car in front.
+  const car = carAt(carsNear(p.x, p.z, 8), p.x + fx * 1.1, (p.y ?? 0) + 1, p.z + fz * 1.1, .25);
+  if (car) { damageCar(car, WEAPONS[0].dmg); thud() }
 }
 // Left button: pull the trigger (automatic weapons keep firing while held).
 function trigger(on) {
@@ -674,6 +684,9 @@ function stickAt(b, att) {
   if (att === 'car') {
     const a = hub.angle, dx = pos.x - hub.x, dz = pos.z - hub.z;
     b.lx = dx * cos(a) + dz * sin(a); b.lz = dx * sin(a) - dz * cos(a); b.ly = pos.y - deckHeight(hub.x, hub.z, null)
+  } else if (att?.street) {
+    const c = att.street, a = c.a, dx = pos.x - c.x, dz = pos.z - c.z;
+    b.lx = dx * cos(a) + dz * sin(a); b.lz = dx * sin(a) - dz * cos(a); b.ly = pos.y - c.matrix.elements[13]
   } else if (att) { b.lx = pos.x - att.x; b.ly = pos.y - att.y; b.lz = pos.z - att.z }
 }
 function stepSticky(dt) {
@@ -691,6 +704,8 @@ function stepSticky(dt) {
       let hit = false;
       for (const n of npcs) if (n.live && n.st !== 1 && Math.abs(n.x - pos.x) < .5 && Math.abs(n.z - pos.z) < .5 && pos.y > n.y && pos.y < n.y + 1.8) { stickAt(b, n); hit = true; break }
       if (hit) continue;
+      const sc = carAt(carsNear(pos.x, pos.z, 6), pos.x, pos.y, pos.z, .1);
+      if (sc) { stickAt(b, {street: sc}); continue }
       if (!hub.walker) {
         const a = hub.angle, dx = pos.x - hub.x, dz = pos.z - hub.z;
         if (Math.abs(dx * cos(a) + dz * sin(a)) < 1 && Math.abs(dx * sin(a) - dz * cos(a)) < 2.3 && pos.y - deckHeight(hub.x, hub.z, null) < 1.6) { stickAt(b, 'car'); continue }
@@ -703,11 +718,15 @@ function stepSticky(dt) {
         const a = hub.angle;
         pos.set(hub.x + b.lx * cos(a) + b.lz * sin(a), deckHeight(hub.x, hub.z, null) + b.ly, hub.z + b.lx * sin(a) - b.lz * cos(a));
         b.g.rotation.y = -a
+      } else if (att?.street) {
+        const c = att.street, a = c.a;
+        pos.set(c.x + b.lx * cos(a) + b.lz * sin(a), c.matrix.elements[13] + b.ly, c.z + b.lx * sin(a) - b.lz * cos(a));
+        b.g.rotation.y = -a
       } else if (att) pos.set(att.x + b.lx, att.y + b.ly, att.z + b.lz);
       if (b.fuse > 0) {
         b.fuse -= dt;
         b.led.visible = true;
-        if (b.fuse <= 0) { b.st = 0; b.g.visible = false; explode(pos.x, pos.y, pos.z); continue }
+        if (b.fuse <= 0) { b.st = 0; b.g.visible = false; explode(pos.x, pos.y, pos.z, 8, att?.street && !att.street.dead ? att.street : null); continue }
       } else b.led.visible = (b.t % 1) < .12
     }
   }
@@ -750,17 +769,22 @@ function rocket(p, c, d, cam) {
 function stepRocket(r, dt) {
   const pos = r.g.position, p = hub.walker;
   let left = 60 * dt;
+  const cars = carsNear(pos.x, pos.z, left + 8);
   while (left > 0) {
     const s = Math.min(1, left); left -= s;
     pos.addScaledVector(r.dir, s); r.dist += s;
     const {x, y, z} = pos;
     let bang = r.dist > 150 || y <= deckHeight(x, z, p?.track ?? null) || insideBuilding(x, z, y) || (y < 1.5 && overWater(x, z));
     if (!bang) for (const n of npcs) if (n.live && n.st !== 1 && Math.abs(n.x - x) < .6 && Math.abs(n.z - z) < .6 && y > n.y - .2 && y < n.y + 1.9) { bang = true; break }
-    if (bang) { r.live = r.g.visible = false; explode(x, y, z); return }
+    // A rocket that hits a car blows it up outright.
+    const car = !bang && cars.length ? carAt(cars, x, y, z, .15) : null;
+    if (bang || car) { r.live = r.g.visible = false; explode(x, y, z, 8, car); return }
   }
   r.g.children[2].scale.setScalar(.8 + Math.random() * .6)
 }
-function explode(x, y, z, R = 8) {
+// power: hp taken from a car at the centre (falls off to the edge); direct:
+// the car hit, destroyed outright.
+function explode(x, y, z, R = 8, direct = null, power = R * 30) {
   if (!blastGeo) blastGeo = new THREE.IcosahedronGeometry(1, 1);
   let b = blasts.find(o => !o.live);
   if (!b) {
@@ -785,7 +809,9 @@ function explode(x, y, z, R = 8) {
       knock(n, ux * k, uz * k)
     } else if (dd < R * 3.75 && n.st === 0) { n.st = 2; n.t = 0; n.sp = 3.6; n.th = atan2(dx, dz) }
   }
+  blastCars(x, y, z, R, direct, power)
 }
+hub.explode = explode;
 function stepBlast(b, dt) {
   b.t += dt;
   const f = b.t / .35, s = b.t / 1.3;

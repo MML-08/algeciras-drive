@@ -438,7 +438,9 @@ function unpark(c) {
   c.solid?.p.fill(1e7);
   const kind=streetKinds[c.kind], paint=kind.fixed && kind.livery ? kind.livery.getHex() : c.paint;
   for (const b of fleetDraws.concat(streetDraws)) b.userData.cars.length=0;
-  return loosen(c.kind,paint,c.x,c.z,c.a)
+  const body=loosen(c.kind,paint,c.x,c.z,c.a);
+  hub.carMoved?.(c,body);
+  return body
 }
 hub.parkedNear=()=>localCars.filter(hasStreetCar);
 hub.unpark=unpark;
@@ -460,6 +462,9 @@ function nearStreetCar(px,pz,range) {
 function boardStreetCar(c) {
   const kind=streetKinds[c.kind];
   const prev={x:hub.x,z:hub.z,a:hub.angle,paint:hub.carPaint.value.getHex(),kind:hub.carKind ?? 1};
+  // The car left behind is the player's previous one, undamaged.
+  hub.carMoved?.(c,null);
+  c.hp=c.fuse=undefined;
   const group=fleetGroups.get(key(c.x,c.z));
   group?.splice(group.indexOf(c),1);
   c.solid?.p.fill(1e7);

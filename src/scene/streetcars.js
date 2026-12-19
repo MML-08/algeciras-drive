@@ -106,7 +106,10 @@ const SHADE = lightGLSL + `
         vec3 N=normalize(vN);
         if(dot(N,V)<0.) N=-N;
         vec3 painted=vPaint*(dot(vTint,vec3(.3,.59,.11))/max(dot(base,vec3(.3,.59,.11)),.02));
-        vec3 t=mix(vTint,min(painted,vec3(1.)),vFlag);
+        // A negative paint colour marks a burnt-out wreck (scene/wrecks.js).
+        float burnt=step(vPaint.r,-.5);
+        vec3 t=mix(vTint,min(painted,vec3(1.)),vFlag*(1.-burnt));
+        t=mix(t,vec3(.05,.045,.04)+t*.08,burnt);
         float lit=1.-shelter(vWorld,N);
         vec3 ambient=vec3(.34,.4,.47)*(.62+.17*N.y);
         vec3 sun=vec3(1.,.92,.76)*max(0.,dot(N,sunVector))*lit;

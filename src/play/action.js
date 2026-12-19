@@ -67,10 +67,21 @@ function dispatch(p,dir) {
     dir=next.x===end.x && next.z===end.z?1:-1;
     s=next; from=end;
   }
-  const index=patrols.length;
-  const model=pool[index]??=patrolModel();
+  // A model no pursuing unit is using (one may have been blown up).
+  let model=pool.find(m=>!patrols.some(c=>c.group===m.group));
+  if(!model) pool.push(model=patrolModel());
   model.group.visible=true;
-  patrols.push({...model,...path.shift(),path});
+  patrols.push({...model,...path.shift(),path,kind:7,a:0,hp:undefined,fuse:undefined,matrix:model.group.matrixWorld});
+}
+// A patrol car destroyed by the player (scene/wrecks.js): it leaves the
+// chase and another unit is sent a few seconds later.
+let backup=0;
+function removePatrol(c) {
+  const i=patrols.indexOf(c);
+  if(i<0) return;
+  c.group.visible=false;
+  patrols.splice(i,1);
+  backup=6;
 }
 const pool=[];
 function pursue(dt,p) {
@@ -78,17 +89,21 @@ function pursue(dt,p) {
   for(const [i,c] of patrols.entries()) {
     if(distance(c.path.at(-1)??c,p)>1.4) c.path.push({x:p.x,z:p.z});
     let budget=dt*(hub.walker?8.6:19+3*i);
-    while(budget>0 && c.path.length) {
+    // Stop 2.9 m short of the player. The gap left shrinks towards zero
+    // without reaching it, so a step under a millimetre ends the move;
+    // otherwise the loop spins forever on ever smaller steps.
+    for(let steps=0; budget>1e-3 && c.path.length && steps<200; steps++) {
       const next=c.path[0], d=distance(c,next);
       if(d<.05) { c.path.shift(); continue }
       const move=Math.min(budget,d,Math.max(0,distance(c,p)-2.9));
-      if(!move) break;
+      if(move<1e-3) break;
       c.group.rotation.y=-Math.atan2(next.x-c.x,c.z-next.z);
       c.x+=(next.x-c.x)*move/d;
       c.z+=(next.z-c.z)*move/d;
       budget-=move;
     }
     c.group.position.set(c.x,elevation(c.x,c.z)+.05,c.z);
+    c.a=-c.group.rotation.y;
     c.lamps.forEach((lamp,j)=>lamp.visible=(Math.floor(clock*7)+j)%2===0);
     nearestCar=Math.min(nearestCar,distance(c,p));
   }
@@ -99,7 +114,7 @@ function pursue(dt,p) {
     hub.teleportNotice(arrest>=3?'Detenido · Botín confiscado':'Has escapado · +'+loot+' €');
     for(const c of patrols) c.group.visible=false;
     patrols.length=0;
-    loot=arrest=escape=0;
+    loot=arrest=escape=backup=0;
     return '';
   }
   const message=arrest?'Detención en '+Math.ceil(3-arrest)+' s':escape?'Escapa en '+Math.ceil(7-escape)+' s':'Policía a '+Math.round(nearestCar)+' m';
@@ -150,6 +165,8 @@ function tick(dt) {
       till=null;
     }
   }
+  // Backup after a patrol car was destroyed, while the chase is still on.
+  if(backup>0 && (backup-=dt)<=0 && patrols.length<2 && !interior.position) dispatch(p,1);
   const wanted=patrols.length?pursue(dt,p):'';
   const floor=interior.position;
   text(status,till?'Atraco · '+Math.floor(elapsed/3*100)+' % · Quédate junto al mostrador':
@@ -157,7 +174,7 @@ function tick(dt) {
   text(prompt,choice()[0]||'');
   return !!(till || patrols.length || home.busy);
 }
-hub.action={interact,tick,interior,home,shops,patrols,get cash(){return cash},
+hub.action={interact,tick,interior,home,shops,patrols,removePatrol,get cash(){return cash},
   reportShot(){
     if(!patrols.length && !interior.position) dispatch(player(),1);
     escape=0;
